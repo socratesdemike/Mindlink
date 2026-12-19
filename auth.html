@@ -1,0 +1,36 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MINDLINK | Join</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="auth-container">
+    <h1>Welcome to MINDLINK</h1>
+    <p>Connect with people, knowledge and opportunities.</p>
+
+    <form id="signup-form">
+      <h2>Create your account</h2>
+      <input id="name" type="text" placeholder="Full name" required>
+      <input id="email" type="email" placeholder="Email address" required>
+      <input id="password" type="password" placeholder="Password (minimum 8 characters)" minlength="8" required>
+      <button type="submit">Create account</button>
+      <p id="message"></p>
+    </form>
+
+    <form id="login-form">
+      <h2>Already registered? Sign in</h2>
+      <input id="login-email" type="email" placeholder="Email address" required>
+      <input id="login-password" type="password" placeholder="Password" required>
+      <button type="submit">Sign in</button>
+      <p id="login-message"></p>
+    </form>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="auth.js"></script>
+</body>
+</html>
