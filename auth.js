@@ -1,5 +1,5 @@
 const SUPABASE_URL = "https://llblhfaohbwymyxqyazm.supabase.co";
-const SUPABASE_KEY = "PASTE_YOUR_SUPABASE_PUBLISHABLE_KEY_HERE";
+const SUPABASE_KEY = "sb_publishable_AUKoHYQ3bRVszQFk5bprag_bv9Jva_w";
 
 const message = document.getElementById("message");
 const loginMessage = document.getElementById("login-message");
