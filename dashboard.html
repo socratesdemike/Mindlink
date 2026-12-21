@@ -1,35 +1,77 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>MINDLINK | Dashboard</title><link rel="stylesheet" href="styles.css"></head>
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MINDLINK | Your Profile</title><link rel="stylesheet" href="styles.css">
+<style>
+.profile-form{max-width:620px;margin:24px auto;text-align:left}.profile-form label{display:block;margin:14px 0 6px;font-weight:600}.profile-form input,.profile-form textarea{box-sizing:border-box;width:100%;padding:12px;border:1px solid #bbb;border-radius:8px;font:inherit}.profile-form textarea{min-height:110px}.profile-form button{margin-top:16px}.hint{font-size:.9rem;opacity:.75}
+</style>
+</head>
 <body>
-  <main class="auth-container">
-    <a class="logo" href="index.html">MIND<span>LINK</span></a>
-    <h1>Your MINDLINK dashboard</h1>
-    <p id="dashboard-status" role="status">Checking your session…</p>
-    <section id="account-details" hidden><h2>Welcome, <span id="profile-name"></span></h2><p id="profile-email"></p><p>Your account is connected. More MINDLINK features will be added here.</p><button id="sign-out" class="button" type="button">Sign out</button></section>
-  </main>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script>
-    const url = "https://llblhfaohbwymyxqyazm.supabase.co";
-    const key = "sb_publishable_AUKoHYQ3bRVszQFk5bprag_bv9Jva_w";
-    const status = document.getElementById("dashboard-status");
-    if (key.includes("PASTE_YOUR")) {
-      status.textContent = "Setup required: add your Supabase publishable key in dashboard.html.";
-    } else {
-      const db = window.supabase.createClient(url, key);
-      db.auth.getSession().then(({data, error}) => {
-        if (error || !data.session) { location.href = "auth.html"; return; }
-        const user = data.session.user;
-        document.getElementById("profile-name").textContent = user.user_metadata?.full_name || "Member";
-        document.getElementById("profile-email").textContent = user.email || "";
-        document.getElementById("account-details").hidden = false;
-        status.textContent = "Signed in successfully.";
-      });
-      document.getElementById("sign-out").addEventListener("click", async () => {
-        const {error} = await db.auth.signOut();
-        if (error) status.textContent = error.message;
-        else location.href = "auth.html";
-      });
-    }
-  </script>
+<main class="auth-container">
+<a class="logo" href="index.html">MIND<span>LINK</span></a>
+<h1>Your MINDLINK profile</h1>
+<p id="dashboard-status" role="status">Checking your session…</p>
+<section id="account-details" hidden>
+<h2>Welcome, <span id="profile-name"></span></h2>
+<p id="profile-email"></p>
+<form id="profile-form" class="profile-form">
+<label for="full-name">Full name</label><input id="full-name" maxlength="100" required>
+<label for="username">Username</label><input id="username" maxlength="30" placeholder="e.g. michael_otieno">
+<label for="bio">About you</label><textarea id="bio" maxlength="500" placeholder="Share your interests, knowledge and talents."></textarea>
+<label for="avatar-url">Profile photo URL (optional)</label><input id="avatar-url" type="url" placeholder="https://…">
+<p class="hint">You can add a photo link later. Do not enter your password here.</p>
+<button class="button" type="submit">Save profile</button>
+<p id="profile-status" role="status"></p>
+</form>
+<button id="sign-out" class="button" type="button">Sign out</button>
+</section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const url = "https://llblhfaohbwymyxqyazm.supabase.co";
+const key = "sb_publishable_AUKoHYQ3bRVszQFk5bprag_bv9Jva_w";
+const status = document.getElementById("dashboard-status");
+const profileStatus = document.getElementById("profile-status");
+const db = window.supabase.createClient(url, key);
+let currentUser;
+async function loadProfile(){
+  const {data:sessionData,error:sessionError}=await db.auth.getSession();
+  if(sessionError || !sessionData.session){location.href="auth.html";return;}
+  currentUser=sessionData.session.user;
+  document.getElementById("profile-name").textContent=currentUser.user_metadata?.full_name || "Member";
+  document.getElementById("profile-email").textContent=currentUser.email || "";
+  document.getElementById("full-name").value=currentUser.user_metadata?.full_name || "";
+  const {data,error}=await db.from("profiles").select("full_name,username,bio,avatar_url").eq("id",currentUser.id).maybeSingle();
+  if(error){status.textContent="Could not load profile: "+error.message;return;}
+  if(data){
+    document.getElementById("full-name").value=data.full_name || "";
+    document.getElementById("username").value=data.username || "";
+    document.getElementById("bio").value=data.bio || "";
+    document.getElementById("avatar-url").value=data.avatar_url || "";
+  }
+  document.getElementById("account-details").hidden=false;
+  status.textContent="Signed in successfully. Complete your profile below.";
+}
+document.getElementById("profile-form").addEventListener("submit",async(event)=>{
+  event.preventDefault();
+  profileStatus.textContent="Saving…";
+  const profile={
+    id:currentUser.id,
+    full_name:document.getElementById("full-name").value.trim(),
+    username:document.getElementById("username").value.trim().toLowerCase() || null,
+    bio:document.getElementById("bio").value.trim(),
+    avatar_url:document.getElementById("avatar-url").value.trim() || null,
+    updated_at:new Date().toISOString()
+  };
+  const {error}=await db.from("profiles").upsert(profile,{onConflict:"id"});
+  profileStatus.textContent=error ? "Could not save: "+error.message : "Your profile has been saved.";
+  if(!error) document.getElementById("profile-name").textContent=profile.full_name;
+});
+document.getElementById("sign-out").addEventListener("click",async()=>{
+  const {error}=await db.auth.signOut();
+  if(error) status.textContent=error.message; else location.href="auth.html";
+});
+loadProfile();
+</script>
 </body></html>
