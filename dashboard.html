@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>MINDLINK | Dashboard</title><link rel="stylesheet" href="styles.css"></head>
+<body>
+  <main class="auth-container">
+    <a class="logo" href="index.html">MIND<span>LINK</span></a>
+    <h1>Your MINDLINK dashboard</h1>
+    <p id="dashboard-status" role="status">Checking your session…</p>
+    <section id="account-details" hidden><h2>Welcome, <span id="profile-name"></span></h2><p id="profile-email"></p><p>Your account is connected. More MINDLINK features will be added here.</p><button id="sign-out" class="button" type="button">Sign out</button></section>
+  </main>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    const url = "https://llblhfaohbwymyxqyazm.supabase.co";
+    const key = "PASTE_YOUR_SUPABASE_PUBLISHABLE_KEY_HERE";
+    const status = document.getElementById("dashboard-status");
+    if (key.includes("PASTE_YOUR")) {
+      status.textContent = "Setup required: add your Supabase publishable key in dashboard.html.";
+    } else {
+      const db = window.supabase.createClient(url, key);
+      db.auth.getSession().then(({data, error}) => {
+        if (error || !data.session) { location.href = "auth.html"; return; }
+        const user = data.session.user;
+        document.getElementById("profile-name").textContent = user.user_metadata?.full_name || "Member";
+        document.getElementById("profile-email").textContent = user.email || "";
+        document.getElementById("account-details").hidden = false;
+        status.textContent = "Signed in successfully.";
+      });
+      document.getElementById("sign-out").addEventListener("click", async () => {
+        const {error} = await db.auth.signOut();
+        if (error) status.textContent = error.message;
+        else location.href = "auth.html";
+      });
+    }
+  </script>
+</body></html>
