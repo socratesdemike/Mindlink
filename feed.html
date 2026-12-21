@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MINDLINK | Community Feed</title><link rel="stylesheet" href="styles.css">
+<style>
+.feed-wrap{max-width:760px;margin:28px auto;padding:0 16px;text-align:left}.feed-top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.composer,.post{background:#fff;border:1px solid #e2e6ec;border-radius:14px;padding:18px;margin:18px 0;box-shadow:0 3px 14px #14213d0b}.composer textarea{box-sizing:border-box;width:100%;min-height:110px;padding:13px;border:1px solid #cbd2dc;border-radius:9px;font:inherit;resize:vertical}.post-head{display:flex;justify-content:space-between;gap:12px;align-items:center}.post-author{font-weight:700}.post-time{font-size:.82rem;opacity:.65}.post-content{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55}.feed-muted{opacity:.7}.feed-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.feed-actions button{margin-top:10px}.status{min-height:1.3em}.back-link{font-weight:600}
+</style>
+</head>
+<body>
+<main class="feed-wrap">
+<div class="feed-top"><a class="logo" href="index.html">MIND<span>LINK</span></a><a class="back-link" href="dashboard.html">My profile</a></div>
+<h1>Community feed</h1>
+<p class="feed-muted">Share an idea, useful knowledge, an update or an opportunity with the MINDLINK community.</p>
+<section class="composer">
+<h2>Create a post</h2>
+<form id="post-form">
+<textarea id="post-content" maxlength="3000" required placeholder="What's on your mind?"></textarea>
+<div class="feed-actions"><button class="button" type="submit">Publish post</button><span id="post-status" class="status" role="status"></span></div>
+</form>
+</section>
+<section aria-live="polite"><h2>Latest posts</h2><p id="feed-status" class="feed-muted" role="status">Loading posts…</p><div id="posts"></div></section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const db=window.supabase.createClient("https://llblhfaohbwymyxqyazm.supabase.co","sb_publishable_AUKoHYQ3bRVszQFk5bprag_bv9Jva_w");
+const form=document.getElementById("post-form"), content=document.getElementById("post-content");
+const postStatus=document.getElementById("post-status"), feedStatus=document.getElementById("feed-status"), postsNode=document.getElementById("posts");
+let user=null;
+const escapeHtml=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function timeLabel(value){const d=new Date(value);return Number.isNaN(d.getTime())?"":d.toLocaleString();}
+async function loadFeed(){
+ const {data,error}=await db.from("posts").select("id,user_id,content,created_at").order("created_at",{ascending:false}).limit(50);
+ if(error){feedStatus.textContent="Could not load posts: "+error.message;return;}
+ postsNode.innerHTML="";
+ if(!data?.length){feedStatus.textContent="No posts yet. Be the first to share something.";return;}
+ const ids=[...new Set(data.map(p=>p.user_id))];
+ const {data:profiles}=await db.from("profiles").select("id,full_name,username").in("id",ids);
+ const names=new Map((profiles||[]).map(p=>[p.id,p.full_name||p.username||"MINDLINK member"]));
+ for(const p of data){
+  const article=document.createElement("article");article.className="post";
+  article.innerHTML='<div class="post-head"><span class="post-author">'+escapeHtml(names.get(p.user_id)||"MINDLINK member")+'</span><time class="post-time">'+escapeHtml(timeLabel(p.created_at))+'</time></div><p class="post-content">'+escapeHtml(p.content)+'</p>';
+  postsNode.appendChild(article);
+ }
+ feedStatus.textContent=data.length===50?"Showing the latest 50 posts.":"";
+}
+async function start(){
+ const {data,error}=await db.auth.getSession();
+ if(error||!data.session){location.href="auth.html";return;}
+ user=data.session.user;
+ await loadFeed();
+}
+form.addEventListener("submit",async e=>{
+ e.preventDefault();
+ if(!user)return;
+ const value=content.value.trim();if(!value)return;
+ postStatus.textContent="Publishing…";
+ const {error}=await db.from("posts").insert({user_id:user.id,content:value});
+ if(error){postStatus.textContent="Could not publish: "+error.message;return;}
+ content.value="";postStatus.textContent="Your post is live.";await loadFeed();
+});
+start();
+</script>
+</body></html>
