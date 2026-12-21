@@ -1,35 +1,43 @@
-
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>MINDLINK | Join</title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MINDLINK | Create account or sign in</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <main class="auth-container">
+    <a class="logo" href="index.html">MIND<span>LINK</span></a>
     <h1>Welcome to MINDLINK</h1>
     <p>Connect with people, knowledge and opportunities.</p>
-
+    <p id="config-warning" role="alert" hidden>Setup required: the Supabase publishable key has not yet been added.</p>
     <form id="signup-form">
       <h2>Create your account</h2>
-      <input id="name" type="text" placeholder="Full name" required>
-      <input id="email" type="email" placeholder="Email address" required>
-      <input id="password" type="password" placeholder="Password (minimum 8 characters)" minlength="8" required>
-      <button type="submit">Create account</button>
-      <p id="message"></p>
+      <label for="name">Full name</label><input id="name" autocomplete="name" required>
+      <label for="email">Email address</label><input id="email" type="email" autocomplete="email" required>
+      <label for="password">Password</label><input id="password" type="password" minlength="8" autocomplete="new-password" required>
+      <button class="button" type="submit">Create account</button><p id="message" role="status"></p>
     </form>
-
     <form id="login-form">
       <h2>Already registered? Sign in</h2>
-      <input id="login-email" type="email" placeholder="Email address" required>
-      <input id="login-password" type="password" placeholder="Password" required>
-      <button type="submit">Sign in</button>
-      <p id="login-message"></p>
+      <label for="login-email">Email address</label><input id="login-email" type="email" autocomplete="email" required>
+      <label for="login-password">Password</label><input id="login-password" type="password" autocomplete="current-password" required>
+      <button class="button" type="submit">Sign in</button><p id="login-message" role="status"></p>
     </form>
+    <form id="reset-form">
+      <h2>Forgot your password?</h2>
+      <label for="reset-email">Account email</label><input id="reset-email" type="email" required>
+      <button class="button" type="submit">Send reset email</button><p id="reset-message" role="status"></p>
+    </form>
+    <section id="new-password-section" hidden>
+      <form id="new-password-form">
+        <h2>Choose a new password</h2>
+        <label for="new-password">New password</label><input id="new-password" type="password" minlength="8" autocomplete="new-password" required>
+        <button class="button" type="submit">Update password</button>
+      </form>
+    </section>
   </main>
-
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="auth.js"></script>
 </body>
