@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>MINDLINK | Discover Members</title><link rel="stylesheet" href="styles.css">
+<style>
+.wrap{max-width:850px;margin:28px auto;padding:0 16px;text-align:left}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.intro{margin:12px 0 22px}.search{width:100%;margin:8px 0 18px}.member{border:1px solid #e1e6ef;border-radius:14px;padding:16px;margin:12px 0;background:white}.member h3{margin:0 0 3px}.member p{margin:5px 0 12px;white-space:pre-wrap}.muted{opacity:.7;font-size:.9rem}.actions{display:flex;gap:9px;flex-wrap:wrap}.actions button{padding:9px 14px;border:0;border-radius:20px;background:#3157d5;color:white;font:inherit;font-weight:650}.actions .secondary{background:#e9edf6;color:#14213d}.status{min-height:1.4em}
+</style></head><body><main class="wrap">
+<div class="top"><a class="logo" href="index.html">MIND<span>LINK</span></a><a href="dashboard.html">My profile</a></div>
+<h1>Discover members</h1><p class="intro">Find people in the MINDLINK community and build meaningful connections.</p>
+<input class="search" id="search" type="search" placeholder="Search members by name, username or interests">
+<p id="status" class="muted" role="status">Loading members…</p><section id="members"></section>
+</main><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script>
+const db=window.supabase.createClient("https://llblhfaohbwymyxqyazm.supabase.co","sb_publishable_AUKoHYQ3bRVszQFk5bprag_bv9Jva_w");
+const statusNode=document.getElementById("status"),list=document.getElementById("members"),search=document.getElementById("search");let me=null,profiles=[],requests=[];
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function render(){
+ const q=search.value.trim().toLowerCase();list.innerHTML="";
+ const shown=profiles.filter(p=>(p.full_name+" "+(p.username||"")+" "+(p.bio||"")).toLowerCase().includes(q));
+ if(!shown.length){statusNode.textContent="No matching members found.";return;}
+ statusNode.textContent="Showing "+shown.length+" member(s).";
+ for(const p of shown){
+  const outgoing=requests.find(r=>r.requester_id===me.id&&r.recipient_id===p.id);
+  const incoming=requests.find(r=>r.requester_id===p.id&&r.recipient_id===me.id);
+  let controls="";
+  if(incoming?.status==="pending") controls='<button data-accept="'+incoming.id+'">Accept</button><button class="secondary" data-decline="'+incoming.id+'">Decline</button>';
+  else if(outgoing?.status==="pending") controls='<button class="secondary" disabled>Request sent</button>';
+  else if(outgoing?.status==="accepted"||incoming?.status==="accepted") controls='<button class="secondary" disabled>Connected ✓</button>';
+  else if(outgoing?.status==="declined"||incoming?.status==="declined") controls='<button class="secondary" disabled>Request closed</button>';
+  else controls='<button data-connect="'+p.id+'">Connect</button>';
+  const card=document.createElement("article");card.className="member";
+  card.innerHTML='<h3>'+esc(p.full_name||"MINDLINK member")+'</h3><div class="muted">'+(p.username?"@"+esc(p.username):"")+'</div><p>'+esc(p.bio||"No introduction added yet.")+'</p><div class="actions">'+controls+'</div>';
+  list.appendChild(card);
+ }
+}
+async function refresh(){
+ const [{data:people,error:pe},{data:req,error:re}]=await Promise.all([
+  db.from("profiles").select("id,full_name,username,bio").neq("id",me.id).order("full_name").limit(100),
+  db.from("connection_requests").select("id,requester_id,recipient_id,status")
+ ]);
+ if(pe||re){statusNode.textContent="Could not load members: "+(pe||re).message;return;}
+ profiles=people||[];requests=req||[];render();
+}
+list.addEventListener("click",async e=>{
+ const b=e.target.closest("button");if(!b)return;b.disabled=true;let result;
+ if(b.dataset.connect) result=await db.from("connection_requests").insert({requester_id:me.id,recipient_id:b.dataset.connect});
+ else if(b.dataset.accept) result=await db.from("connection_requests").update({status:"accepted"}).eq("id",Number(b.dataset.accept)).eq("recipient_id",me.id);
+ else if(b.dataset.decline) result=await db.from("connection_requests").update({status:"declined"}).eq("id",Number(b.dataset.decline)).eq("recipient_id",me.id);
+ if(result?.error){statusNode.textContent="Action failed: "+result.error.message;b.disabled=false;return;}await refresh();
+});
+search.addEventListener("input",render);
+(async()=>{const {data,error}=await db.auth.getSession();if(error||!data.session){location.href="auth.html";return;}me=data.session.user;await refresh();})();
+</script></body></html>
