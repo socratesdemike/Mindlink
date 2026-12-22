@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MINDLINK | Community Feed</title><link rel="stylesheet" href="styles.css">
 <style>
-.feed-wrap{max-width:760px;margin:28px auto;padding:0 16px;text-align:left}.feed-top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.composer,.post{background:#fff;border:1px solid #e2e6ec;border-radius:14px;padding:18px;margin:18px 0;box-shadow:0 3px 14px #14213d0b}.composer textarea{box-sizing:border-box;width:100%;min-height:110px;padding:13px;border:1px solid #cbd2dc;border-radius:9px;font:inherit;resize:vertical}.post-head{display:flex;justify-content:space-between;gap:12px;align-items:center}.post-author{font-weight:700}.post-time{font-size:.82rem;opacity:.65}.post-content{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55}.feed-muted{opacity:.7}.feed-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.feed-actions button{margin-top:10px}.status{min-height:1.3em}.back-link{font-weight:600}
+.feed-wrap{max-width:760px;margin:28px auto;padding:0 16px;text-align:left}.feed-top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.composer,.post{background:#fff;border:1px solid #e2e6ec;border-radius:14px;padding:18px;margin:18px 0;box-shadow:0 3px 14px #14213d0b}.composer textarea,.comment-form textarea{box-sizing:border-box;width:100%;min-height:85px;padding:13px;border:1px solid #cbd2dc;border-radius:9px;font:inherit;resize:vertical}.post-head{display:flex;justify-content:space-between;gap:12px;align-items:center}.post-author{font-weight:700}.post-time,.feed-muted{font-size:.86rem;opacity:.7}.post-content{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55}.feed-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.feed-actions button{margin-top:10px}.status{min-height:1.3em}.back-link{font-weight:600}.comment{border-top:1px solid #edf0f4;padding:10px 0}.comment strong{margin-right:7px}.comment-form{margin-top:12px}.comment-form textarea{min-height:55px}.like-button{background:#eef3ff;color:#1747a6;border:1px solid #d8e2fa;border-radius:8px;padding:8px 13px;cursor:pointer}.like-button.liked{background:#dce9ff;font-weight:700}
 </style>
 </head>
 <body>
@@ -14,51 +14,50 @@
 <p class="feed-muted">Share an idea, useful knowledge, an update or an opportunity with the MINDLINK community.</p>
 <section class="composer">
 <h2>Create a post</h2>
-<form id="post-form">
-<textarea id="post-content" maxlength="3000" required placeholder="What's on your mind?"></textarea>
-<div class="feed-actions"><button class="button" type="submit">Publish post</button><span id="post-status" class="status" role="status"></span></div>
-</form>
+<form id="post-form"><textarea id="post-content" maxlength="3000" required placeholder="What's on your mind?"></textarea><div class="feed-actions"><button class="button" type="submit">Publish post</button><span id="post-status" class="status" role="status"></span></div></form>
 </section>
 <section aria-live="polite"><h2>Latest posts</h2><p id="feed-status" class="feed-muted" role="status">Loading posts…</p><div id="posts"></div></section>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 const db=window.supabase.createClient("https://llblhfaohbwymyxqyazm.supabase.co","sb_publishable_AUKoHYQ3bRVszQFk5bprag_bv9Jva_w");
-const form=document.getElementById("post-form"), content=document.getElementById("post-content");
-const postStatus=document.getElementById("post-status"), feedStatus=document.getElementById("feed-status"), postsNode=document.getElementById("posts");
+const form=document.getElementById("post-form"),content=document.getElementById("post-content"),postStatus=document.getElementById("post-status"),feedStatus=document.getElementById("feed-status"),postsNode=document.getElementById("posts");
 let user=null;
-const escapeHtml=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-function timeLabel(value){const d=new Date(value);return Number.isNaN(d.getTime())?"":d.toLocaleString();}
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const timeLabel=v=>{const d=new Date(v);return Number.isNaN(d.getTime())?"":d.toLocaleString();};
 async function loadFeed(){
- const {data,error}=await db.from("posts").select("id,user_id,content,created_at").order("created_at",{ascending:false}).limit(50);
+ const {data:items,error}=await db.from("posts").select("id,user_id,content,created_at").order("created_at",{ascending:false}).limit(50);
  if(error){feedStatus.textContent="Could not load posts: "+error.message;return;}
  postsNode.innerHTML="";
- if(!data?.length){feedStatus.textContent="No posts yet. Be the first to share something.";return;}
- const ids=[...new Set(data.map(p=>p.user_id))];
- const {data:profiles}=await db.from("profiles").select("id,full_name,username").in("id",ids);
+ if(!items?.length){feedStatus.textContent="No posts yet. Be the first to share something.";return;}
+ const ids=items.map(p=>p.id),users=[...new Set(items.map(p=>p.user_id))];
+ const [{data:profiles,error:profileError},{data:likes,error:likeError},{data:comments,error:commentError}]=await Promise.all([
+  db.from("profiles").select("id,full_name,username").in("id",users),
+  db.from("post_likes").select("post_id,user_id").in("post_id",ids),
+  db.from("post_comments").select("id,post_id,user_id,content,created_at").in("post_id",ids).order("created_at",{ascending:true})
+ ]);
+ if(likeError||commentError){feedStatus.textContent="Posts are available, but interactions need database setup: "+(likeError||commentError).message;return;}
  const names=new Map((profiles||[]).map(p=>[p.id,p.full_name||p.username||"MINDLINK member"]));
- for(const p of data){
+ for(const p of items){
+  const ownLikes=(likes||[]).filter(x=>x.post_id===p.id),ownComments=(comments||[]).filter(x=>x.post_id===p.id);
   const article=document.createElement("article");article.className="post";
-  article.innerHTML='<div class="post-head"><span class="post-author">'+escapeHtml(names.get(p.user_id)||"MINDLINK member")+'</span><time class="post-time">'+escapeHtml(timeLabel(p.created_at))+'</time></div><p class="post-content">'+escapeHtml(p.content)+'</p>';
+  article.innerHTML='<div class="post-head"><span class="post-author">'+esc(names.get(p.user_id)||"MINDLINK member")+'</span><time class="post-time">'+esc(timeLabel(p.created_at))+'</time></div><p class="post-content">'+esc(p.content)+'</p><div class="feed-actions"><button class="like-button '+(ownLikes.some(x=>x.user_id===user.id)?"liked":"")+'" data-like="'+p.id+'">'+(ownLikes.some(x=>x.user_id===user.id)?"♥ Liked":"♡ Like")+' · '+ownLikes.length+'</button><span class="feed-muted">'+ownComments.length+' comments</span></div><div class="comments">'+ownComments.map(c=>'<div class="comment"><strong>'+esc(names.get(c.user_id)||"MINDLINK member")+'</strong>'+esc(c.content)+'</div>').join("")+'</div><form class="comment-form" data-comment="'+p.id+'"><textarea maxlength="1000" required placeholder="Write a comment…"></textarea><div class="feed-actions"><button class="button" type="submit">Comment</button><span class="status" role="status"></span></div></form>';
   postsNode.appendChild(article);
  }
- feedStatus.textContent=data.length===50?"Showing the latest 50 posts.":"";
+ feedStatus.textContent=items.length===50?"Showing the latest 50 posts.":"";
 }
-async function start(){
- const {data,error}=await db.auth.getSession();
- if(error||!data.session){location.href="auth.html";return;}
- user=data.session.user;
+form.addEventListener("submit",async e=>{e.preventDefault();if(!user)return;const value=content.value.trim();if(!value)return;postStatus.textContent="Publishing…";const {error}=await db.from("posts").insert({user_id:user.id,content:value});if(error){postStatus.textContent="Could not publish: "+error.message;return;}content.value="";postStatus.textContent="Your post is live.";await loadFeed();});
+postsNode.addEventListener("click",async e=>{
+ const b=e.target.closest("[data-like]");if(!b)return;const postId=Number(b.dataset.like);b.disabled=true;
+ const {data:existing,error:readError}=await db.from("post_likes").select("post_id").eq("post_id",postId).eq("user_id",user.id).maybeSingle();
+ if(readError){b.disabled=false;feedStatus.textContent="Like failed: "+readError.message;return;}
+ const result=existing?await db.from("post_likes").delete().eq("post_id",postId).eq("user_id",user.id):await db.from("post_likes").insert({post_id:postId,user_id:user.id});
+ if(result.error)feedStatus.textContent="Like failed: "+result.error.message;
  await loadFeed();
-}
-form.addEventListener("submit",async e=>{
- e.preventDefault();
- if(!user)return;
- const value=content.value.trim();if(!value)return;
- postStatus.textContent="Publishing…";
- const {error}=await db.from("posts").insert({user_id:user.id,content:value});
- if(error){postStatus.textContent="Could not publish: "+error.message;return;}
- content.value="";postStatus.textContent="Your post is live.";await loadFeed();
 });
+postsNode.addEventListener("submit",async e=>{
+ const f=e.target.closest("[data-comment]");if(!f)return;e.preventDefault();const field=f.querySelector("textarea"),status=f.querySelector(".status"),value=field.value.trim();if(!value)return;const {error}=await db.from("post_comments").insert({post_id:Number(f.dataset.comment),user_id:user.id,content:value});if(error){status.textContent="Could not comment: "+error.message;return;}await loadFeed();
+});
+async function start(){const {data,error}=await db.auth.getSession();if(error||!data.session){location.href="auth.html";return;}user=data.session.user;await loadFeed();}
 start();
-</script>
-</body></html>
+</script></body></html>
