@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 260" role="img" aria-labelledby="title desc">
+<title id="title">MINDLINK logo</title><desc id="desc">Blue and orange connected M symbol with MINDLINK wordmark.</desc>
+<defs><linearGradient id="blue" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#16d5ff"/><stop offset="1" stop-color="#1764ed"/></linearGradient><linearGradient id="orange" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffd52a"/><stop offset="1" stop-color="#ff7417"/></linearGradient><linearGradient id="ring" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff"/><stop offset=".5" stop-color="#22caff"/><stop offset="1" stop-color="#fff"/></linearGradient></defs>
+<g transform="translate(12 12)">
+<circle cx="112" cy="42" r="24" fill="url(#blue)"/><circle cx="224" cy="42" r="24" fill="url(#orange)"/>
+<path d="M54 176V91c0-20 23-29 39-16l55 47 55-47c16-13 39-4 39 16v85h-49v-47l-45 38-45-38v47z" fill="url(#blue)"/>
+<path d="M149 122l55-47c16-13 39-4 39 16v85h-49v-47l-45 38" fill="none" stroke="url(#orange)" stroke-width="0"/>
+<path d="M23 142c42 45 171 57 251-10 30-25 36-53 18-70" fill="none" stroke="url(#ring)" stroke-width="7" stroke-linecap="round"/>
+<circle cx="28" cy="143" r="5" fill="#20cfff"/>
+</g>
+<text x="330" y="154" font-family="Arial,Helvetica,sans-serif" font-size="102" font-weight="800" letter-spacing="-5" fill="#14213d">MIND<tspan fill="#f59b13">LINK</tspan></text>
+<path d="M332 184h526" stroke="#d9e7ff" stroke-width="4" stroke-linecap="round"/>
+<text x="336" y="225" font-family="Arial,Helvetica,sans-serif" font-size="27" font-weight="600" letter-spacing="2" fill="#53627a">WHERE MINDS CONNECT</text>
+</svg>
