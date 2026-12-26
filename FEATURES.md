@@ -1,14 +1,39 @@
-# Proposed Features
+# MINDLINK feature inventory
 
-The items below are ideas for investigation. They are not implemented or guaranteed features.
+This inventory distinguishes code present in the repository from features that are only part of the product vision. A page or interface is not considered production-ready until its database migration, access rules and real user journey have been tested.
 
-- User profiles for interests, skills and experience
-- Search and discovery of people or groups
-- Knowledge and resource sharing
-- Collaboration spaces for projects
-- Opportunity listings and discovery
-- Messaging or contact requests, subject to safety design
-- Reporting, blocking and moderation controls
+## Implemented in the current web prototype
+
+- Email registration, sign-in, sign-out and password recovery flows.
+- Member profiles and profile editing.
+- Member directory with server-side search and progressive UUID keyset pagination.
+- Community feed with posts, likes and comments.
+- Connection requests and response flows.
+- Private direct-message interface.
+- Opportunities board for jobs, scholarships, projects, learning and collaboration.
+- Member blocking and reporting foundations.
+- Moderator workspace, appeals and moderation notices.
+- Privacy centre with data-export and account-deletion-request interfaces.
+- Public product overview and responsive MINDLINK interface preview.
+
+**Verification status:** these capabilities exist in the codebase, but this does not certify that they all work against the current production Supabase database. Database migrations, Row Level Security, grants and separate-account workflows must be tested before a production-readiness claim.
+
+## Planned or not yet demonstrated as complete
+
+- Member communities and group spaces.
+- Advanced knowledge/resource library and learning pathways.
+- Project collaboration workspaces and shared portfolios.
+- Notifications and notification preferences.
+- Intelligent, explainable discovery and recommendations.
+- Rich media upload, processing and content delivery.
+- Administrative operations, abuse/rate controls and support workflows.
+- Native mobile applications and public developer APIs.
+- Multi-region infrastructure and billion-account capacity.
+
+## Definition of done
+
+A feature is complete only when the user journey works, permissions are enforced by the backend, failure states are handled, automated checks pass, and the workflow is verified in the target environment. A visual preview or roadmap item is not a working feature.
 
 ## Prioritisation
-Choose features only after user research. Prioritise a small, safe minimum viable product (MVP) that solves one validated problem.
+
+Prioritise the safe first release before adding breadth: database correctness, authentication, member profiles, discovery, connections, posts, messaging, opportunities, reporting/blocking, privacy controls, backups and operational monitoring.
