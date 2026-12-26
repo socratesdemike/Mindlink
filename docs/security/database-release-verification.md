@@ -15,6 +15,7 @@ Apply one migration at a time, in this order:
 5. `20261226_in_app_notifications.sql` — adds trigger-generated, member-scoped notifications; requires the block helper from step 3.
 6. `20261226_knowledge_library.sql` — adds the searchable resource library and private bookmarks; requires the block helper.
 7. `20261226_community_spaces.sql` — adds public/private communities, membership approvals and member-only posts; requires the block helper.
+8. `20261226_abuse_rate_limits.sql` — adds per-member database-side insert limits; requires the core, knowledge and community tables.
 
 For every migration:
 - Confirm the project reference is `llblhfaohbwymyxqyazm`.
@@ -33,11 +34,13 @@ Then complete separate-account behavioural tests:
 - Public/private community creation, join requests, manager approval, post visibility and leaving.
 - Notification isolation and read-state ownership.
 - Knowledge resource publishing, bookmarking and archiving.
+- Controlled tests of all eight rate limits, including concurrency and reset windows.
 - Moderator and administrator access, private notes, appeals and deletion requests.
 
 ## Important limits
 
-- The script checks schema objects, selected RLS policies, extension/index presence, RLS activation, notification/community triggers and sensitive grants.
+- The script checks schema objects, selected RLS policies, extension/index presence, RLS activation, notification/community/rate-limit triggers and sensitive grants.
 - It does not prove the policies behave correctly for real users. Complete the separate-account tests above and the migration-specific tests in the security guides.
-- It does not verify backups, restore capability, email delivery, rate limits, monitoring, privacy/legal compliance or production traffic.
+- Rate limits are starter defaults; tune them from pilot data and add edge-level bot controls before broad public release.
+- It does not verify backups, restore capability, email delivery, monitoring, privacy/legal compliance or production traffic.
 - Run it only after confirming the Supabase project reference is `llblhfaohbwymyxqyazm`.
