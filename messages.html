@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>MINDLINK | Private messages</title>
+<link rel="icon" type="image/svg+xml" href="assets/mindlink-icon.svg">
+<link rel="stylesheet" href="styles.css">
+<style>
+.messages-wrap{max-width:900px;margin:28px auto;padding:0 16px;text-align:left}
+.messages-top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.message-panel{background:#fff;border:1px solid #e2e6ec;border-radius:14px;padding:18px;margin:18px 0}
+.message-panel label{display:block;font-weight:650;margin:12px 0 6px}
+.message-panel input,.message-panel textarea{box-sizing:border-box;width:100%;padding:12px;border:1px solid #cbd2dc;border-radius:9px;font:inherit}
+.message-panel textarea{min-height:100px;resize:vertical}
+.message-item{padding:13px 0;border-bottom:1px solid #edf0f4}
+.message-item:last-child{border-bottom:0}
+.message-meta{font-size:.85rem;opacity:.7;margin-bottom:5px}
+.message-body{white-space:pre-wrap;overflow-wrap:anywhere}
+.message-status{min-height:1.4em}
+</style>
+</head>
+<body>
+<main class="messages-wrap">
+<div class="messages-top">
+<a class="brand-logo" href="index.html" aria-label="MINDLINK home"><img src="assets/mindlink-logo.svg" alt="MINDLINK — Where Minds Connect"></a>
+<a href="dashboard.html">My profile</a>
+</div>
+<h1>Private messages</h1>
+<p>Send a direct message to another MINDLINK member using their username. Only the sender and recipient can access a conversation.</p>
+<section class="message-panel">
+<h2>Send a message</h2>
+<form id="send-form">
+<label for="recipient">Recipient username</label>
+<input id="recipient" maxlength="30" placeholder="e.g. jane_doe" autocomplete="off" required>
+<label for="message">Your message</label>
+<textarea id="message" maxlength="4000" placeholder="Write a respectful message…" required></textarea>
+<button class="button" type="submit">Send message</button>
+<p id="send-status" class="message-status" role="status"></p>
+</form>
+</section>
+<section class="message-panel">
+<h2>Your inbox</h2>
+<p id="inbox-status" class="message-status" role="status">Loading messages…</p>
+<div id="inbox"></div>
+</section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const db=window.supabase.createClient("https://llblhfaohbwymyxqyazm.supabase.co","sb_publishable_AUKoHYQ3bRVszQFk5bprag_bv9Jva_w");
+const inbox=document.getElementById("inbox"),inboxStatus=document.getElementById("inbox-status"),sendStatus=document.getElementById("send-status");
+let me=null;
+const safeTime=value=>{const d=new Date(value);return Number.isNaN(d.getTime())?"":d.toLocaleString();};
+function addMessage(row,personName){
+ const article=document.createElement("article");article.className="message-item";
+ const meta=document.createElement("div");meta.className="message-meta";
+ meta.textContent=(row.sender_id===me.id?"You to ":"From ")+personName+" · "+safeTime(row.created_at);
+ const body=document.createElement("div");body.className="message-body";body.textContent=row.content;
+ article.append(meta,body);inbox.appendChild(article);
+}
+async function loadInbox(){
+ inboxStatus.textContent="Loading messages…";inbox.replaceChildren();
+ const {data:rows,error}=await db.from("messages").select("id,sender_id,recipient_id,content,created_at").or("sender_id.eq."+me.id+",recipient_id.eq."+me.id).order("created_at",{ascending:false}).limit(100);
+ if(error){inboxStatus.textContent="Messaging database setup is required. Run supabase/setup.sql in Supabase SQL Editor, then refresh. Details: "+error.message;return;}
+ if(!rows?.length){inboxStatus.textContent="No messages yet. Send your first message to a member username.";return;}
+ const ids=[...new Set(rows.flatMap(r=>[r.sender_id,r.recipient_id]))];
+ const {data:people,error:peopleError}=await db.from("profiles").select("id,full_name,username").in("id",ids);
+ if(peopleError){inboxStatus.textContent="Could not load member names: "+peopleError.message;return;}
+ const names=new Map((people||[]).map(p=>[p.id,p.full_name||p.username||"MINDLINK member"]));
+ rows.forEach(r=>addMessage(r,names.get(r.sender_id===me.id?r.recipient_id:r.sender_id)||"MINDLINK member"));
+ inboxStatus.textContent="Showing your latest "+rows.length+" messages.";
+}
+document.getElementById("send-form").addEventListener("submit",async event=>{
+ event.preventDefault();
+ const username=document.getElementById("recipient").value.trim().replace(/^@/,"").toLowerCase();
+ const content=document.getElementById("message").value.trim();
+ if(!username||!content)return;
+ sendStatus.textContent="Finding member…";
+ const {data:person,error:lookupError}=await db.from("profiles").select("id,username").eq("username",username).maybeSingle();
+ if(lookupError){sendStatus.textContent="Could not find member: "+lookupError.message;return;}
+ if(!person){sendStatus.textContent="No member found with that username.";return;}
+ if(person.id===me.id){sendStatus.textContent="You cannot message yourself.";return;}
+ sendStatus.textContent="Sending…";
+ const {error}=await db.from("messages").insert({sender_id:me.id,recipient_id:person.id,content});
+ if(error){sendStatus.textContent="Message not sent: "+error.message;return;}
+ document.getElementById("message").value="";sendStatus.textContent="Message sent.";await loadInbox();
+});
+(async()=>{
+ const {data,error}=await db.auth.getSession();
+ if(error||!data.session){location.href="auth.html";return;}
+ me=data.session.user;await loadInbox();
+})();
+</script>
+</body>
+</html>
