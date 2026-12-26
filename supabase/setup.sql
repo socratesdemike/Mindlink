@@ -152,7 +152,7 @@ with check (auth.uid() = recipient_id and status in ('accepted','declined'));
 -- API access for the signed-in application
 -- Remove anonymous API access to member and community data.
 revoke all on public.profiles, public.posts, public.post_likes,
-  public.post_comments, public.connection_requests, public.messages from anon;
+  public.post_comments, public.connection_requests from anon;
 
 grant usage on schema public to authenticated;
 grant select, insert, update on public.profiles to authenticated;
@@ -205,5 +205,6 @@ to authenticated
 using (auth.uid() = recipient_id)
 with check (auth.uid() = recipient_id);
 
+revoke all on public.messages from anon;
 grant select, insert on public.messages to authenticated;
 grant update (read_at) on public.messages to authenticated;
