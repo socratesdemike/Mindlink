@@ -58,7 +58,7 @@
 const db=window.supabase?.createClient?.("https://llblhfaohbwymyxqyazm.supabase.co","sb_publishable_AUKoHYQ3bRVszQFk5bprag_bv9Jva_w");
 const el=id=>document.getElementById(id);
 const form=el("resource-form"),formStatus=el("form-status"),listStatus=el("list-status"),list=el("resources"),filter=el("filter"),search=el("search"),more=el("load-more");
-let me=null,items=[],cursor=null,hasMore=false,loading=false,version=0,timer=null;
+let me=null,items=[],savedIds=new Set(),cursor=null,hasMore=false,loading=false,version=0,timer=null;
 const PAGE_SIZE=30;
 const categoryName=value=>({article:"Article",course:"Course",video:"Video",document:"Document",tool:"Tool",research:"Research",other:"Other"}[value]||"Resource");
 function node(tag,cls,value){const n=document.createElement(tag);if(cls)n.className=cls;if(value!==undefined)n.textContent=value;return n;}
@@ -73,6 +73,7 @@ function render(){
   const summary=node("p","",item.summary);card.append(heading,meta,summary);
   if(item.tags?.length){const tags=node("div","tags");for(const value of item.tags)tags.append(node("span","tag",value));card.append(tags);}
   const actions=node("div","actions"),link=node("a","","Open resource");link.href=item.resource_url;link.target="_blank";link.rel="noopener noreferrer";actions.append(link);
+  const save=node("button","button",savedIds.has(item.id)?"Saved ✓":"Save resource");save.type="button";save.addEventListener("click",()=>toggleSave(item,save));actions.append(save);
   if(item.owner_id===me.id){const archive=node("button","button","Archive");archive.type="button";archive.addEventListener("click",()=>archiveResource(item,archive));actions.append(archive);}
   card.append(actions);list.append(card);
  }
@@ -94,6 +95,14 @@ async function loadPage(reset=false){
   const fetched=data||[],page=fetched.slice(0,PAGE_SIZE);hasMore=fetched.length>PAGE_SIZE;
   if(page.length)cursor=page[page.length-1].id;
   items=reset?page:items.concat(page);
+  if(page.length){
+   const resourceIds=page.map(item=>item.id);
+   const {data:saves,error:saveError}=await db.from("knowledge_resource_saves").select("resource_id").eq("member_id",me.id).in("resource_id",resourceIds);
+   if(current!==version)return;
+   if(saveError)throw saveError;
+   for(const id of resourceIds)savedIds.delete(id);
+   for(const row of saves||[])savedIds.add(row.resource_id);
+  }
   const ids=[...new Set(page.map(item=>item.owner_id))];
   if(ids.length){
    const {data:profiles}=await db.from("profiles").select("id,full_name,username").in("id",ids);
@@ -107,6 +116,19 @@ async function loadPage(reset=false){
   loading=false;listStatus.textContent="The knowledge library could not be loaded. Apply its database migration and try again.";
   more.hidden=!items.length;more.disabled=false;
  }
+}
+async function toggleSave(item,button){
+ button.disabled=true;
+ try{
+  if(savedIds.has(item.id)){
+   const {error}=await db.from("knowledge_resource_saves").delete().eq("member_id",me.id).eq("resource_id",item.id);
+   if(error)throw error;savedIds.delete(item.id);
+  }else{
+   const {error}=await db.from("knowledge_resource_saves").insert({member_id:me.id,resource_id:item.id});
+   if(error)throw error;savedIds.add(item.id);
+  }
+  render();
+ }catch(error){listStatus.textContent="Could not update your saved resources. Check the database migration and try again.";button.disabled=false;}
 }
 async function archiveResource(item,button){
  button.disabled=true;
