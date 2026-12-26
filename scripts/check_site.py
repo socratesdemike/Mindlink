@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Dependency-free checks for MINDLINK's static website."""
+from html.parser import HTMLParser
+from pathlib import Path
+from urllib.parse import urlsplit
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+REQUIRED = [
+    "index.html", "about.html", "auth.html", "dashboard.html",
+    "feed.html", "members.html", "messages.html", "styles.css",
+    "auth.js", "script.js",
+]
+
+class References(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.targets = []
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        for key in ("href", "src"):
+            value = attrs.get(key, "")
+            if value:
+                self.targets.append(value)
+
+def main():
+    errors = []
+    for name in REQUIRED:
+        if not (ROOT / name).is_file():
+            errors.append(f"Missing required project file: {name}")
+
+    for page in sorted(ROOT.glob("*.html")):
+        parser = References()
+        try:
+            parser.feed(page.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError) as exc:
+            errors.append(f"Cannot read {page.name}: {exc}")
+            continue
+
+        for raw in parser.targets:
+            value = raw.strip()
+            if not value or value.startswith(("#", "data:", "mailto:", "tel:", "javascript:")):
+                continue
+            parsed = urlsplit(value)
+            if parsed.scheme or parsed.netloc:
+                continue
+            target = (page.parent / parsed.path).resolve()
+            try:
+                target.relative_to(ROOT.resolve())
+            except ValueError:
+                errors.append(f"{page.name}: local reference escapes project: {value}")
+                continue
+            if not target.exists():
+                errors.append(f"{page.name}: missing local reference: {value}")
+
+    # A browser-facing project must never contain a Supabase service-role secret.
+    for source in list(ROOT.glob("*.js")) + list(ROOT.glob("*.html")):
+        content = source.read_text(encoding="utf-8", errors="replace").lower()
+        if "service_role" in content or "secret_key" in content:
+            errors.append(f"{source.name}: possible privileged secret reference; inspect before release")
+
+
+    # Static database guardrails: the live Supabase project still needs a separate
+    # authorised migration and two-account integration test.
+    sql_path = ROOT / "supabase" / "setup.sql"
+    if not sql_path.is_file():
+        errors.append("Missing Supabase setup script: supabase/setup.sql")
+    else:
+        sql = sql_path.read_text(encoding="utf-8").lower()
+        for table in ("profiles", "posts", "post_likes", "post_comments", "connection_requests", "messages", "opportunities"):
+            if f"create table if not exists public.{table}" not in sql:
+                errors.append(f"Supabase setup is missing table definition: {table}")
+            if f"alter table public.{table} enable row level security" not in sql:
+                errors.append(f"Row Level Security is not explicitly enabled for: {table}")
+        for required_policy in (
+            "participants can read their messages",
+            "members can send messages as themselves",
+            "recipients can mark messages as read",
+            "members can view their own connection requests",
+            "recipients can respond to requests",
+            "requesters can retry declined requests",
+            "members can view open opportunities and their own",
+            "members can publish opportunities as themselves",
+            "owners can update their opportunities",
+            "owners can delete their opportunities",
+        ):
+            if required_policy not in sql:
+                errors.append(f"Missing expected database policy: {required_policy}")
+        if "revoke all on public.opportunities from anon" not in sql:
+            errors.append("Anonymous access is not explicitly revoked from opportunities")
+        if "revoke all on public.messages from anon" not in sql:
+            errors.append("Anonymous access is not explicitly revoked from private messages")
+        if "profiles_username_format" not in sql or "profiles_avatar_https" not in sql:
+            errors.append("Profile username and HTTPS avatar constraints are missing")
+        if "grant update (read_at) on public.messages to authenticated" not in sql:
+            errors.append("Message updates are not restricted to the read_at column")
+        if "on public.messages for select to authenticated using (true)" in sql:
+            errors.append("Private messages must not have a broad authenticated SELECT policy")
+
+    if errors:
+        print("MINDLINK quality checks FAILED:")
+        for error in errors:
+            print(f" - {error}")
+        return 1
+    print("MINDLINK quality checks passed: required files and local references are present.")
+    return 0
+
+if __name__ == "__main__":
+    sys.exit(main())

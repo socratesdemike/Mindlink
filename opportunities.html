@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Discover jobs, scholarships, projects and collaboration opportunities shared by the MINDLINK community.">
+<title>MINDLINK | Opportunities</title>
+<link rel="icon" type="image/svg+xml" href="assets/mindlink-icon.svg"><link rel="stylesheet" href="styles.css">
+<style>
+.wrap{max-width:900px;margin:28px auto;padding:0 16px;text-align:left}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.panel,.opportunity{background:#fff;border:1px solid #e2e6ec;border-radius:14px;padding:18px;margin:16px 0}.panel label{display:block;font-weight:650;margin:12px 0 6px}.panel input,.panel select,.panel textarea{box-sizing:border-box;width:100%;padding:11px;border:1px solid #cbd2dc;border-radius:8px;font:inherit}.panel textarea{min-height:100px}.filters{display:flex;gap:10px;flex-wrap:wrap}.filters select{padding:10px;border:1px solid #cbd2dc;border-radius:8px}.muted{opacity:.72;font-size:.9rem}.actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.status{min-height:1.3em}.opportunity h3{margin:0 0 6px}.opportunity p{white-space:pre-wrap;overflow-wrap:anywhere}.opportunity a{overflow-wrap:anywhere}
+</style></head>
+<body><main class="wrap">
+<div class="top"><a class="brand-logo" href="index.html" aria-label="MINDLINK home"><img src="assets/mindlink-logo.svg" alt="MINDLINK"></a><a href="dashboard.html">My profile</a></div>
+<h1>Opportunities</h1><p>Discover jobs, scholarships, projects and people looking to collaborate. Share opportunities that could help someone move forward.</p>
+<section class="panel"><h2>Share an opportunity</h2>
+<form id="opportunity-form">
+<label for="title">Title</label><input id="title" maxlength="120" minlength="5" required>
+<label for="category">Category</label><select id="category"><option value="job">Job</option><option value="scholarship">Scholarship</option><option value="project">Project</option><option value="collaboration">Collaboration</option><option value="learning">Learning</option><option value="other">Other</option></select>
+<label for="description">Description</label><textarea id="description" minlength="20" maxlength="3000" required></textarea>
+<label for="location">Location</label><input id="location" maxlength="120" value="Remote" required>
+<label for="deadline">Deadline (optional)</label><input id="deadline" type="date">
+<label for="apply-url">Application or information link (HTTPS only)</label><input id="apply-url" type="url" placeholder="https://…">
+<button class="button" type="submit">Publish opportunity</button><p id="form-status" class="status" role="status"></p>
+</form></section>
+<section><div class="filters"><h2>Explore</h2><select id="filter"><option value="">All categories</option><option value="job">Jobs</option><option value="scholarship">Scholarships</option><option value="project">Projects</option><option value="collaboration">Collaboration</option><option value="learning">Learning</option><option value="other">Other</option></select></div>
+<p id="list-status" class="muted" role="status">Loading opportunities…</p><div id="opportunities" aria-live="polite"></div></section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script>
+const db=window.supabase.createClient("https://llblhfaohbwymyxqyazm.supabase.co","sb_publishable_AUKoHYQ3bRVszQFk5bprag_bv9Jva_w");
+const form=document.getElementById("opportunity-form"),formStatus=document.getElementById("form-status"),listStatus=document.getElementById("list-status"),list=document.getElementById("opportunities"),filter=document.getElementById("filter");
+let me=null,items=[];
+const label=v=>({job:"Job",scholarship:"Scholarship",project:"Project",collaboration:"Collaboration",learning:"Learning",other:"Other"}[v]||"Opportunity");
+function el(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;}
+function render(){
+ list.replaceChildren();const visible=items.filter(x=>!filter.value||x.category===filter.value);
+ if(!visible.length){listStatus.textContent="No opportunities in this category yet. Share the first useful one.";return;}
+ listStatus.textContent="Showing "+visible.length+" opportunity/ies.";
+ for(const item of visible){
+  const card=el("article","opportunity"),heading=el("h3","",item.title),meta=el("p","muted",label(item.category)+" · "+item.location+" · "+new Date(item.created_at).toLocaleDateString());
+  const desc=el("p","",item.description);card.append(heading,meta,desc);
+  if(item.deadline)card.append(el("p","muted","Deadline: "+item.deadline));
+  if(item.apply_url){const a=el("a","", "Open application / details");a.href=item.apply_url;a.target="_blank";a.rel="noopener noreferrer";card.append(a);}
+  if(item.owner_id===me.id){const close=el("button","button","Close opportunity");close.type="button";close.addEventListener("click",()=>closeOpportunity(item.id,close));card.append(close);}
+  list.append(card);
+ }
+}
+async function load(){
+ listStatus.textContent="Loading opportunities…";
+ const {data,error}=await db.from("opportunities").select("id,owner_id,title,description,category,location,deadline,apply_url,created_at,status").eq("status","open").order("created_at",{ascending:false}).limit(100);
+ if(error){listStatus.textContent="Opportunity database setup is required. Apply supabase/setup.sql and refresh. "+error.message;return;}
+ items=data||[];render();
+}
+async function closeOpportunity(id,button){button.disabled=true;const {error}=await db.from("opportunities").update({status:"closed"}).eq("id",id).eq("owner_id",me.id);if(error){listStatus.textContent="Could not close opportunity: "+error.message;button.disabled=false;return;}items=items.filter(x=>x.id!==id);render();}
+form.addEventListener("submit",async event=>{
+ event.preventDefault();const url=document.getElementById("apply-url").value.trim();
+ if(url&&!/^https:\/\//i.test(url)){formStatus.textContent="Application links must use HTTPS.";return;}
+ const record={owner_id:me.id,title:document.getElementById("title").value.trim(),category:document.getElementById("category").value,description:document.getElementById("description").value.trim(),location:document.getElementById("location").value.trim(),deadline:document.getElementById("deadline").value||null,apply_url:url||null};
+ formStatus.textContent="Publishing…";const {error}=await db.from("opportunities").insert(record);
+ if(error){formStatus.textContent="Could not publish: "+error.message;return;}
+ form.reset();document.getElementById("location").value="Remote";formStatus.textContent="Opportunity published.";await load();
+});
+filter.addEventListener("change",render);
+(async()=>{const {data,error}=await db.auth.getSession();if(error||!data.session){location.href="auth.html";return;}me=data.session.user;await load();})();
+</script></body></html>
