@@ -46,7 +46,7 @@ async function loadConnections(){
  requests=[...(outgoing.data||[]),...(incoming.data||[])];
 }
 async function loadPage(reset=false){
- if(loading)return;
+ if(loading&&!reset)return;
  if(reset){offset=0;profiles=[];hasMore=false;requestVersion++;}
  const version=requestVersion;loading=true;render();
  const term=safeSearch(search.value);
