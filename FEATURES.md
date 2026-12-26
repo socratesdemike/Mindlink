@@ -11,6 +11,7 @@ This inventory distinguishes code present in the repository from features that a
 - Connection requests and response flows.
 - Private direct-message interface.
 - In-app notification inbox for connection requests, accepted connections, new messages, post comments and likes (database migration and live workflow verification pending).
+- Searchable member knowledge library for articles, courses, videos, documents, tools and research (database migration and live workflow verification pending).
 - Opportunities board for jobs, scholarships, projects, learning and collaboration.
 - Member blocking and reporting foundations.
 - Moderator workspace, appeals and moderation notices.

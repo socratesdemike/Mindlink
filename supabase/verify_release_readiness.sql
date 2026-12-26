@@ -125,6 +125,46 @@ with checks as (
 
   union all
   select
+    'Knowledge library: table and RLS policy exist',
+    (
+      exists (
+        select 1 from pg_class c
+        join pg_namespace n on n.oid = c.relnamespace
+        where n.nspname = 'public'
+          and c.relname = 'knowledge_resources'
+          and c.relrowsecurity
+      )
+      and exists (
+        select 1 from pg_policies
+        where schemaname = 'public'
+          and tablename = 'knowledge_resources'
+          and policyname = 'Members can discover published knowledge resources'
+      )
+    ),
+    'The knowledge_resources table must exist with RLS and its member-scoped discovery policy.'
+
+  union all
+  select
+    'Knowledge library: member bookmarks are protected',
+    (
+      exists (
+        select 1 from pg_class c
+        join pg_namespace n on n.oid = c.relnamespace
+        where n.nspname = 'public'
+          and c.relname = 'knowledge_resource_saves'
+          and c.relrowsecurity
+      )
+      and exists (
+        select 1 from pg_policies
+        where schemaname = 'public'
+          and tablename = 'knowledge_resource_saves'
+          and policyname = 'Members can view their saved resources'
+      )
+    ),
+    'Member resource bookmarks must exist with RLS and an owner-only read policy.'
+
+  union all
+  select
     'Privacy: all three private-note tables exist',
     (
       to_regclass('public.moderation_report_private_notes') is not null
