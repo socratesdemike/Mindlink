@@ -29,7 +29,7 @@ function render(){
   else if(incoming?.status==="declined") controls='<button class="secondary" disabled>Request closed</button>';
   else controls='<button data-connect="'+p.id+'">Connect</button>';
   const card=document.createElement("article");card.className="member";
-  card.innerHTML='<h3>'+esc(p.full_name||"MINDLINK member")+'</h3><div class="muted">'+(p.username?"@"+esc(p.username):"")+'</div><p>'+esc(p.bio||"No introduction added yet.")+'</p><div class="actions">'+controls+'</div>';
+  card.innerHTML='<h3>'+esc(p.full_name||"MINDLINK member")+'</h3><div class="muted">'+(p.username?"@"+esc(p.username):"")+'</div><p>'+esc(p.bio||"No introduction added yet.")+'</p>'+(p.skills?'<p class="muted"><strong>Skills:</strong> '+esc(p.skills)+'</p>':"")+(p.portfolio_url&&/^https:\/\//i.test(p.portfolio_url)?'<p><a href="'+esc(p.portfolio_url)+'" target="_blank" rel="noopener noreferrer">View portfolio</a></p>':"")+'<div class="actions">'+controls+'</div>';
   list.appendChild(card);
  }
  if(!profiles.length&& !loading)statusNode.textContent="No matching members found. Try another search.";
@@ -52,10 +52,10 @@ async function loadPage(reset=false){
  if(reset){cursor=null;profiles=[];requests=[];hasMore=false;requestVersion++;}
  const version=requestVersion;loading=true;render();
  const term=safeSearch(search.value);
- let query=db.from("profiles").select("id,full_name,username,bio").neq("id",me.id)
+ let query=db.from("profiles").select("id,full_name,username,bio,skills,portfolio_url").neq("id",me.id)
   .order("id",{ascending:true}).limit(PAGE_SIZE+1);
  if(cursor)query=query.gt("id",cursor);
- if(term)query=query.or("full_name.ilike.%"+term+"%,username.ilike.%"+term+"%,bio.ilike.%"+term+"%");
+ if(term)query=query.or("full_name.ilike.%"+term+"%,username.ilike.%"+term+"%,bio.ilike.%"+term+"%,skills.ilike.%"+term+"%");
  const {data,error}=await query;
  if(version!==requestVersion)return;
  if(error){loading=false;statusNode.textContent="Member search could not be completed: "+error.message;moreButton.hidden=true;return;}
