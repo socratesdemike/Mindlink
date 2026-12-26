@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 REQUIRED = [
     "index.html", "about.html", "auth.html", "dashboard.html",
     "feed.html", "members.html", "messages.html", "opportunities.html",
-    "privacy.html", "terms.html", "community-guidelines.html", "styles.css",
+    "privacy.html", "terms.html", "community-guidelines.html", "safety.html", "styles.css",
     "auth.js", "script.js",
 ]
 
@@ -90,7 +90,7 @@ def main():
         errors.append("Missing Supabase setup script: supabase/setup.sql")
     else:
         sql = sql_path.read_text(encoding="utf-8").lower()
-        for table in ("profiles", "posts", "post_likes", "post_comments", "connection_requests", "messages", "opportunities"):
+        for table in ("profiles", "posts", "post_likes", "post_comments", "connection_requests", "messages", "opportunities", "member_blocks", "content_reports"):
             if f"create table if not exists public.{table}" not in sql:
                 errors.append(f"Supabase setup is missing table definition: {table}")
             if f"alter table public.{table} enable row level security" not in sql:
@@ -107,7 +107,7 @@ def main():
             "members can view their own connection requests", "recipients can respond to requests",
             "requesters can retry declined requests", "members can view open opportunities and their own",
             "members can publish opportunities as themselves", "owners can update their opportunities",
-            "owners can delete their opportunities",
+            "owners can delete their opportunities", "members can view their own blocks",\n            "members can block other members", "members can unblock members",\n            "members can submit reports as themselves", "members can view their own reports",
         ):
             if required_policy not in sql:
                 errors.append(f"Missing expected database policy: {required_policy}")
@@ -117,11 +117,11 @@ def main():
             errors.append("Anonymous access is not explicitly revoked from opportunities")
         if "revoke all on public.messages from anon" not in sql:
             errors.append("Anonymous access is not explicitly revoked from private messages")
-        if "profiles_username_format" not in sql or "profiles_avatar_https" not in sql:
+        if "revoke all on public.member_blocks from anon" not in sql or "revoke all on public.content_reports from anon" not in sql:\n            errors.append("Anonymous access is not explicitly revoked from member safety tables")\n        if "public.is_blocked_pair(auth.uid(), id)" not in sql or "public.is_blocked_pair(sender_id, recipient_id)" not in sql:\n            errors.append("Block-aware database access rules are missing")\n        if "profiles_username_format" not in sql or "profiles_avatar_https" not in sql:
             errors.append("Profile username and HTTPS avatar constraints are missing")
         if "grant update (read_at) on public.messages to authenticated" not in sql:
             errors.append("Message updates are not restricted to the read_at column")
-        if "on public.messages for select to authenticated using (true)" in sql:
+        if "create or replace function public.is_blocked_pair" not in sql:\n            errors.append("Block-pair security helper is missing")\n        if "on public.messages for select to authenticated using (true)" in sql:
             errors.append("Private messages must not have a broad authenticated SELECT policy")
 
     if errors:
