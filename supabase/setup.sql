@@ -16,8 +16,9 @@ create table if not exists public.profiles (
 alter table public.profiles enable row level security;
 
 drop policy if exists "Profiles are viewable by everyone" on public.profiles;
-create policy "Profiles are viewable by everyone"
-on public.profiles for select using (true);
+drop policy if exists "Signed-in members can view profiles" on public.profiles;
+create policy "Signed-in members can view profiles"
+on public.profiles for select to authenticated using (true);
 
 drop policy if exists "Users can create their own profile" on public.profiles;
 create policy "Users can create their own profile"
@@ -149,6 +150,10 @@ using (auth.uid() = recipient_id and status = 'pending')
 with check (auth.uid() = recipient_id and status in ('accepted','declined'));
 
 -- API access for the signed-in application
+-- Remove anonymous API access to member and community data.
+revoke all on public.profiles, public.posts, public.post_likes,
+  public.post_comments, public.connection_requests, public.messages from anon;
+
 grant usage on schema public to authenticated;
 grant select, insert, update on public.profiles to authenticated;
 grant select, insert, delete on public.posts to authenticated;
