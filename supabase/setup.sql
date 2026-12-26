@@ -579,3 +579,29 @@ drop policy if exists "Members can appeal reports against themselves" on public.
 create policy "Members can appeal reports against themselves" on public.report_appeals
 for insert to authenticated
 with check (auth.uid() = appellant_id and public.can_appeal_report(report_id));
+
+
+-- Appeals should be reviewed by a moderator other than the original report reviewer.
+create or replace function public.can_review_appeal(p_appeal_id bigint)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.report_appeals a
+    join public.content_reports r on r.id = a.report_id
+    where a.id = p_appeal_id
+      and public.is_mindlink_moderator()
+      and r.reviewed_by is distinct from auth.uid()
+  );
+$$;
+revoke all on function public.can_review_appeal(bigint) from public;
+grant execute on function public.can_review_appeal(bigint) to authenticated;
+drop policy if exists "Moderators can review appeals" on public.report_appeals;
+create policy "Moderators can review appeals" on public.report_appeals
+for update to authenticated
+using (public.can_review_appeal(id))
+with check (public.is_mindlink_moderator() and reviewed_by = auth.uid());
