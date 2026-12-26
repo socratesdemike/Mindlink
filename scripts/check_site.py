@@ -75,6 +75,19 @@ def main():
             if f"alter table public.{table} enable row level security" not in sql:
                 errors.append(f"Row Level Security is not explicitly enabled for: {table}")
         for required_policy in (
+            "signed-in members can view profiles",
+            "users can create their own profile",
+            "users can update their own profile",
+            "signed-in members can read posts",
+            "members can publish their own posts",
+            "members can delete their own posts",
+            "signed-in members can read likes",
+            "members can like posts",
+            "members can remove own likes",
+            "signed-in members can read comments",
+            "members can comment as themselves",
+            "members can delete own comments",
+            "members can send connection requests",
             "participants can read their messages",
             "members can send messages as themselves",
             "recipients can mark messages as read",
@@ -88,6 +101,8 @@ def main():
         ):
             if required_policy not in sql:
                 errors.append(f"Missing expected database policy: {required_policy}")
+        if "revoke all on public.profiles, public.posts, public.post_likes," not in sql or "public.post_comments, public.connection_requests from anon" not in sql:
+            errors.append("Anonymous access is not explicitly revoked from core community tables")
         if "revoke all on public.opportunities from anon" not in sql:
             errors.append("Anonymous access is not explicitly revoked from opportunities")
         if "revoke all on public.messages from anon" not in sql:
