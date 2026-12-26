@@ -40,7 +40,6 @@ begin
       window_size := interval '1 hour';
     when 'post_comments' then
       actor_id := new.user_id;
-      actor_column := 'user_id';
       max_actions := 40;
       window_size := interval '1 hour';
     when 'messages' then
@@ -65,7 +64,6 @@ begin
       window_size := interval '1 hour';
     when 'knowledge_resources' then
       actor_id := new.owner_id;
-      actor_column := 'owner_id';
       max_actions := 10;
       window_size := interval '1 day';
     else
