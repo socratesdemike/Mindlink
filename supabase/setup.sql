@@ -655,3 +655,90 @@ grant usage, select on sequence public.account_deletion_requests_id_seq to authe
 
 create unique index if not exists account_deletion_one_pending_idx
 on public.account_deletion_requests(user_id) where status = 'pending';
+
+-- 10. Release-hardening: move staff-only notes out of member-readable records.
+-- The private note tables are visible only to authorised staff; ordinary members
+-- retain access to their own report, appeal and deletion-request status only.
+create table if not exists public.moderation_report_private_notes (
+  report_id bigint primary key references public.content_reports(id) on delete cascade,
+  notes text not null default '' check (char_length(notes) <= 2000),
+  updated_by uuid not null references auth.users(id) on delete restrict,
+  updated_at timestamptz not null default now()
+);
+create table if not exists public.moderation_appeal_private_notes (
+  appeal_id bigint primary key references public.report_appeals(id) on delete cascade,
+  notes text not null default '' check (char_length(notes) <= 2000),
+  updated_by uuid not null references auth.users(id) on delete restrict,
+  updated_at timestamptz not null default now()
+);
+create table if not exists public.account_deletion_private_notes (
+  request_id bigint primary key references public.account_deletion_requests(id) on delete cascade,
+  notes text not null default '' check (char_length(notes) <= 2000),
+  updated_by uuid not null references auth.users(id) on delete restrict,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.moderation_report_private_notes enable row level security;
+alter table public.moderation_appeal_private_notes enable row level security;
+alter table public.account_deletion_private_notes enable row level security;
+
+drop policy if exists "Staff can manage private report notes" on public.moderation_report_private_notes;
+create policy "Staff can manage private report notes" on public.moderation_report_private_notes
+for all to authenticated using (public.is_mindlink_moderator())
+with check (public.is_mindlink_moderator() and updated_by = auth.uid());
+drop policy if exists "Staff can manage private appeal notes" on public.moderation_appeal_private_notes;
+create policy "Staff can manage private appeal notes" on public.moderation_appeal_private_notes
+for all to authenticated using (public.is_mindlink_moderator())
+with check (public.is_mindlink_moderator() and updated_by = auth.uid());
+drop policy if exists "Admins can manage private deletion notes" on public.account_deletion_private_notes;
+create policy "Admins can manage private deletion notes" on public.account_deletion_private_notes
+for all to authenticated using (public.is_mindlink_admin())
+with check (public.is_mindlink_admin() and updated_by = auth.uid());
+
+revoke all on public.moderation_report_private_notes,
+  public.moderation_appeal_private_notes,
+  public.account_deletion_private_notes from public, anon;
+grant select, insert, update on public.moderation_report_private_notes,
+  public.moderation_appeal_private_notes to authenticated;
+grant select, insert, update on public.account_deletion_private_notes to authenticated;
+
+-- Preserve existing staff notes during migration before removing their API visibility.
+insert into public.moderation_report_private_notes(report_id,notes,updated_by)
+select r.id,r.moderator_notes,coalesce(r.reviewed_by,r.reporter_id)
+from public.content_reports r
+where r.moderator_notes <> ''
+on conflict (report_id) do nothing;
+insert into public.moderation_appeal_private_notes(appeal_id,notes,updated_by)
+select a.id,a.moderator_notes,coalesce(a.reviewed_by,a.appellant_id)
+from public.report_appeals a
+where a.moderator_notes <> ''
+on conflict (appeal_id) do nothing;
+insert into public.account_deletion_private_notes(request_id,notes,updated_by)
+select d.id,d.admin_notes,coalesce(d.reviewed_by,d.user_id)
+from public.account_deletion_requests d
+where d.admin_notes <> ''
+on conflict (request_id) do nothing;
+
+-- Replace broad table grants with explicit safe columns. Staff notes stay inaccessible
+-- through the member-facing tables even when row-level policies permit reading a row.
+revoke all on public.content_reports from authenticated;
+grant select (id,reporter_id,target_type,target_id,reported_member_id,reason,details,status,created_at,reviewed_by,reviewed_at)
+on public.content_reports to authenticated;
+grant insert (reporter_id,target_type,target_id,reason,details)
+on public.content_reports to authenticated;
+grant update (status,reviewed_by,reviewed_at)
+on public.content_reports to authenticated;
+
+revoke all on public.report_appeals from authenticated;
+grant select (id,report_id,appellant_id,appeal_text,status,reviewed_by,reviewed_at,created_at)
+on public.report_appeals to authenticated;
+grant insert (report_id,appellant_id,appeal_text)
+on public.report_appeals to authenticated;
+grant update (status,reviewed_by,reviewed_at)
+on public.report_appeals to authenticated;
+
+revoke all on public.account_deletion_requests from authenticated;
+grant select (id,user_id,reason,status,reviewed_by,reviewed_at,created_at)
+on public.account_deletion_requests to authenticated;
+grant insert (user_id,reason) on public.account_deletion_requests to authenticated;
+grant update (status,reviewed_by,reviewed_at) on public.account_deletion_requests to authenticated;
