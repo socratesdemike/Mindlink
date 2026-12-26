@@ -2,13 +2,14 @@
 
 Apply `supabase/migrations/20261226_knowledge_library.sql` after the core schema and block-enforcement migration.
 
-The library lets signed-in members publish and discover external learning resources, including articles, courses, videos, documents, tools and research. The application stores a title, summary, category, HTTPS URL and up to eight tags; it does not host or copy third-party material.
+The library lets signed-in members publish and discover external learning resources, including articles, courses, videos, documents, tools and research. The application stores a title, summary, category, HTTPS URL and up to eight tags; members can also save and remove bookmarks to build a personal resource collection. MINDLINK does not host or copy third-party material.
 
 ## Access controls
 
 - Only authenticated members can discover published resources.
 - Members can publish only as themselves.
 - Members can archive only their own resources.
+- Members can view, add and remove only their own resource bookmarks; bookmarks can target only resources they are allowed to discover.
 - Archived resources are visible only to their owner.
 - Blocked members' resources are hidden from each other by the database policy.
 - Anonymous access is revoked.
