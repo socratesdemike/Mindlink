@@ -33,7 +33,7 @@ async function recordAction(report,action,notes){
 }
 async function loadReports(){
  const root=el("report-queue");root.replaceChildren();
- const {data,error}=await db.from("content_reports").select("id,reporter_id,target_type,target_id,reported_member_id,reason,details,status,created_at").order("created_at",{ascending:false}).limit(100);
+ const {data,error}=await db.from("content_reports").select("id,reporter_id,target_type,target_id,reported_member_id,reason,details,status,created_at").in("status",["open","reviewing"]).order("created_at",{ascending:false}).limit(100);
  if(error){root.textContent="Report queue unavailable. Confirm the latest database setup is applied and moderator access is assigned.";return;}
  if(!data.length){root.textContent="No open reports.";return;}
  for(const report of data){
