@@ -23,8 +23,8 @@ for (const file of htmlFiles) {
     const type = attrs.match(/\btype\s*=\s*["']?([^\s"'>]+)/i)?.[1]?.toLowerCase();
     if (type && !["text/javascript", "application/javascript"].includes(type)) continue;
     if (!source.trim()) continue;
-    new vm.Script(source, { filename: \`\${relative(root, file)}#inline-script-\${++index}\` });
+    new vm.Script(source, { filename: relative(root, file) + "#inline-script-" + (++index) });
     checked++;
   }
 }
-console.log(\`Inline JavaScript syntax passed: \${checked} scripts across \${htmlFiles.length} HTML files\`);
+console.log("Inline JavaScript syntax passed: " + checked + " scripts across " + htmlFiles.length + " HTML files");
