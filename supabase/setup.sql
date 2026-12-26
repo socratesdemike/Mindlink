@@ -792,3 +792,19 @@ create policy "Members can view open opportunities and their own" on public.oppo
 for select to authenticated
 using ((status = 'open' or auth.uid() = owner_id)
   and (auth.uid() = owner_id or not public.is_blocked_pair(auth.uid(), owner_id)));
+
+
+-- Keep blocks effective for message-read updates and opportunity discovery too.
+drop policy if exists "Recipients can mark messages as read" on public.messages;
+create policy "Recipients can mark messages as read" on public.messages
+for update to authenticated
+using (auth.uid() = recipient_id
+  and not public.is_blocked_pair(sender_id, recipient_id))
+with check (auth.uid() = recipient_id
+  and not public.is_blocked_pair(sender_id, recipient_id));
+
+drop policy if exists "Members can view open opportunities and their own" on public.opportunities;
+create policy "Members can view open opportunities and their own" on public.opportunities
+for select to authenticated
+using ((status = 'open' or auth.uid() = owner_id)
+  and (auth.uid() = owner_id or not public.is_blocked_pair(auth.uid(), owner_id)));
