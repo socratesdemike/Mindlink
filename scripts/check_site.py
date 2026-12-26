@@ -68,7 +68,7 @@ def main():
         errors.append("Missing Supabase setup script: supabase/setup.sql")
     else:
         sql = sql_path.read_text(encoding="utf-8").lower()
-        for table in ("profiles", "posts", "post_likes", "post_comments", "connection_requests", "messages"):
+        for table in ("profiles", "posts", "post_likes", "post_comments", "connection_requests", "messages", "opportunities"):
             if f"create table if not exists public.{table}" not in sql:
                 errors.append(f"Supabase setup is missing table definition: {table}")
             if f"alter table public.{table} enable row level security" not in sql:
@@ -80,9 +80,15 @@ def main():
             "members can view their own connection requests",
             "recipients can respond to requests",
             "requesters can retry declined requests",
+            "members can view open opportunities and their own",
+            "members can publish opportunities as themselves",
+            "owners can update their opportunities",
+            "owners can delete their opportunities",
         ):
             if required_policy not in sql:
                 errors.append(f"Missing expected database policy: {required_policy}")
+        if "revoke all on public.opportunities from anon" not in sql:
+            errors.append("Anonymous access is not explicitly revoked from opportunities")
         if "revoke all on public.messages from anon" not in sql:
             errors.append("Anonymous access is not explicitly revoked from private messages")
         if "profiles_username_format" not in sql or "profiles_avatar_https" not in sql:
