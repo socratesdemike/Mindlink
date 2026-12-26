@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>MINDLINK | Moderation desk</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+.desk{max-width:1100px;margin:28px auto;padding:0 16px;text-align:left}.panel{border:1px solid #dfe4eb;border-radius:14px;padding:18px;margin:18px 0}.entry{border-bottom:1px solid #e8ebf0;padding:16px 0}.entry:last-child{border:0}.entry label{display:block;font-weight:600;margin:8px 0 4px}.entry textarea,.entry select{box-sizing:border-box;width:100%;padding:10px;border:1px solid #cbd2dc;border-radius:8px;font:inherit}.entry textarea{min-height:76px}.row-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.muted{opacity:.7;font-size:.9rem}
+</style>
+</head>
+<body><main class="desk">
+<a class="brand-logo" href="dashboard.html"><img src="assets/mindlink-logo.svg" alt="MINDLINK"></a>
+<h1>Moderation desk</h1>
+<p>Restricted workspace for authorised MINDLINK moderators. Review reports fairly, record decisions and protect member privacy.</p>
+<p id="desk-status" role="status">Verifying moderator access…</p>
+<section id="desk-content" hidden>
+<div class="panel"><h2>Open reports</h2><div id="report-queue">Loading…</div></div>
+<div class="panel"><h2>Appeals</h2><div id="appeal-queue">Loading…</div></div>
+<div class="panel"><h2>Recent moderation actions</h2><div id="action-log">Loading…</div></div>
+</section>
+<p><a href="community-guidelines.html">Community guidelines</a> · <a href="dashboard.html">Member profile</a></p>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const db=window.supabase?.createClient?.("https://llblhfaohbwymyxqyazm.supabase.co","sb_publishable_AUKoHYQ3bRVszQFk5bprag_bv9Jva_w");
+const el=id=>document.getElementById(id);let user=null;
+const safe=(tag,value)=>{const n=document.createElement(tag);n.textContent=value??"";return n;};
+async function recordAction(report,action,notes){
+ const {error}=await db.from("moderation_actions").insert({moderator_id:user.id,report_id:report.id,target_type:report.target_type,target_id:report.target_id,action,notes});
+ if(error) throw error;
+}
+async function loadReports(){
+ const root=el("report-queue");root.replaceChildren();
+ const {data,error}=await db.from("content_reports").select("id,reporter_id,target_type,target_id,reported_member_id,reason,details,status,created_at,moderator_notes").in("status",["open","reviewing"]).order("created_at",{ascending:true}).limit(100);
+ if(error){root.textContent="Report queue unavailable. Confirm the latest database setup is applied and moderator access is assigned.";return;}
+ if(!data.length){root.textContent="No open reports.";return;}
+ for(const report of data){
+  const item=document.createElement("article");item.className="entry";
+  item.append(safe("h3","Report #"+report.id+" · "+report.target_type+" · "+report.reason.replaceAll("_"," ")));
+  item.append(safe("p","Target: "+report.target_id+" | Submitted: "+new Date(report.created_at).toLocaleString()));
+  item.append(safe("p","Details: "+(report.details||"No additional details supplied.")));
+  const status=document.createElement("select");for(const s of ["open","reviewing","actioned","dismissed"]){const o=safe("option",s);o.value=s;o.selected=report.status===s;status.append(o);}
+  const notes=document.createElement("textarea");notes.maxLength=2000;notes.placeholder="Internal moderator notes (visible to moderators only)";notes.value=report.moderator_notes||"";
+  const save=document.createElement("button");save.type="button";save.className="button";save.textContent="Save review";
+  save.addEventListener("click",async()=>{save.disabled=true;try{const {error}=await db.from("content_reports").update({status:status.value,moderator_notes:notes.value.trim(),reviewed_by:user.id,reviewed_at:new Date().toISOString()}).eq("id",report.id);if(error)throw error;await recordAction(report,"review_completed",notes.value.trim());await loadAll();}catch(e){el("desk-status").textContent="Could not save review. Check moderator permissions and try again.";save.disabled=false;}});
+  item.append(safe("label","Decision"),status,safe("label","Internal notes"),notes);
+  const actions=document.createElement("div");actions.className="row-actions";actions.append(save);
+  if(["post","comment","opportunity"].includes(report.target_type)){
+   const remove=document.createElement("button");remove.type="button";remove.className="button";remove.textContent="Remove reported content";
+   remove.addEventListener("click",async()=>{if(!confirm("Remove this reported public content? This cannot be undone."))return;remove.disabled=true;try{const table=report.target_type==="post"?"posts":report.target_type==="comment"?"post_comments":"opportunities";const {error}=await db.from(table).delete().eq("id",Number(report.target_id));if(error)throw error;await recordAction(report,"content_removed","Reported content removed after moderator review.");const {error:upErr}=await db.from("content_reports").update({status:"actioned",moderator_notes:notes.value.trim(),reviewed_by:user.id,reviewed_at:new Date().toISOString()}).eq("id",report.id);if(upErr)throw upErr;await loadAll();}catch(e){el("desk-status").textContent="Content removal failed. Verify target ID and permissions.";remove.disabled=false;}});
+   actions.append(remove);
+  }
+  item.append(actions);root.append(item);
+ }
+}
+async function loadAppeals(){
+ const root=el("appeal-queue");root.replaceChildren();
+ const {data,error}=await db.from("report_appeals").select("id,report_id,appellant_id,appeal_text,status,created_at,moderator_notes").eq("status","pending").order("created_at",{ascending:true}).limit(100);
+ if(error){root.textContent="Appeals unavailable. Confirm database setup and moderator permissions.";return;}
+ if(!data.length){root.textContent="No pending appeals.";return;}
+ for(const appeal of data){
+  const item=document.createElement("article");item.className="entry";
+  item.append(safe("h3","Appeal #"+appeal.id+" · Report #"+appeal.report_id));
+  item.append(safe("p","Member: "+appeal.appellant_id+" · "+new Date(appeal.created_at).toLocaleString()));
+  item.append(safe("p",appeal.appeal_text));
+  const decision=document.createElement("select");for(const s of ["accepted","rejected"]){const o=safe("option",s);o.value=s;decision.append(o);}
+  const notes=document.createElement("textarea");notes.maxLength=2000;notes.placeholder="Internal appeal review notes";notes.value=appeal.moderator_notes||"";
+  const save=document.createElement("button");save.type="button";save.className="button";save.textContent="Record appeal decision";
+  save.addEventListener("click",async()=>{save.disabled=true;const {error}=await db.from("report_appeals").update({status:decision.value,moderator_notes:notes.value.trim(),reviewed_by:user.id,reviewed_at:new Date().toISOString()}).eq("id",appeal.id);if(error){save.disabled=false;el("desk-status").textContent="Could not save appeal decision. Check permissions.";return;}await loadAppeals();});
+  item.append(safe("label","Decision"),decision,safe("label","Internal notes"),notes,save);root.append(item);
+ }
+}
+async function loadActions(){
+ const root=el("action-log");root.replaceChildren();
+ const {data,error}=await db.from("moderation_actions").select("id,report_id,target_type,target_id,action,notes,created_at").order("created_at",{ascending:false}).limit(30);
+ if(error){root.textContent="Action history unavailable.";return;}
+ if(!data.length){root.textContent="No moderation actions recorded.";return;}
+ for(const a of data)root.append(safe("p","#"+a.id+" · "+a.action+" · "+a.target_type+" "+a.target_id+" · "+new Date(a.created_at).toLocaleString()));
+}
+async function loadAll(){await Promise.all([loadReports(),loadAppeals(),loadActions()]);}
+(async()=>{if(!db){el("desk-status").textContent="Moderation service unavailable. Check your connection.";return;}const {data,error}=await db.auth.getSession();if(error||!data.session){location.href="auth.html";return;}user=data.session.user;const {data:allowed,error:roleError}=await db.rpc("is_mindlink_moderator");if(roleError||allowed!==true){el("desk-status").textContent="Access restricted. This account is not assigned a MINDLINK moderator role.";return;}el("desk-status").textContent="Moderator access verified.";el("desk-content").hidden=false;await loadAll();})();
+</script>
+</body></html>
