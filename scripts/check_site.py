@@ -56,11 +56,7 @@ def main():
                 errors.append(f"{page.name}: missing local reference: {value}")
 
     # A browser-facing project must never contain privileged Supabase credentials.
-    # Scan recursively so new feature folders receive the same protection.
-    browser_sources = [
-        *ROOT.rglob("*.js"),
-        *ROOT.rglob("*.html"),
-    ]
+    browser_sources = [*ROOT.rglob("*.js"), *ROOT.rglob("*.html")]
     for source in browser_sources:
         if any(part in {".git", "node_modules", ".venv"} for part in source.parts):
             continue
@@ -68,8 +64,7 @@ def main():
         if any(marker in content for marker in ("service_role", "secret_key", "sb_secret_")):
             errors.append(f"{source.relative_to(ROOT)}: possible privileged secret reference; inspect before release")
 
-
-    # Authentication page/script contract: keep the live form wiring intact.
+    # Authentication page/script contract.
     auth_html = (ROOT / "auth.html").read_text(encoding="utf-8") if (ROOT / "auth.html").is_file() else ""
     auth_js = (ROOT / "auth.js").read_text(encoding="utf-8") if (ROOT / "auth.js").is_file() else ""
     for form_id in ("signup-form", "login-form", "reset-form", "new-password-form"):
@@ -83,8 +78,13 @@ def main():
     if "data?.session" not in auth_js:
         errors.append("Signup must handle projects where email confirmation is disabled")
 
-    # Static database guardrails: the live Supabase project still needs a separate
-    # authorised migration and two-account integration test.
+    # Dashboard must fail safely if its browser SDK or network is unavailable.
+    dashboard = (ROOT / "dashboard.html").read_text(encoding="utf-8") if (ROOT / "dashboard.html").is_file() else ""
+    for marker in ("window.supabase?.createClient", "if (!db)", "Could not load your account", "Could not save your profile"):
+        if marker not in dashboard:
+            errors.append(f"Dashboard resilience check missing: {marker}")
+
+    # Static database guardrails; live migration and two-account tests are separate.
     sql_path = ROOT / "supabase" / "setup.sql"
     if not sql_path.is_file():
         errors.append("Missing Supabase setup script: supabase/setup.sql")
@@ -96,28 +96,17 @@ def main():
             if f"alter table public.{table} enable row level security" not in sql:
                 errors.append(f"Row Level Security is not explicitly enabled for: {table}")
         for required_policy in (
-            "signed-in members can view profiles",
-            "users can create their own profile",
-            "users can update their own profile",
-            "signed-in members can read posts",
-            "members can publish their own posts",
-            "members can delete their own posts",
-            "signed-in members can read likes",
-            "members can like posts",
-            "members can remove own likes",
-            "signed-in members can read comments",
-            "members can comment as themselves",
-            "members can delete own comments",
-            "members can send connection requests",
-            "participants can read their messages",
-            "members can send messages as themselves",
-            "recipients can mark messages as read",
-            "members can view their own connection requests",
-            "recipients can respond to requests",
-            "requesters can retry declined requests",
-            "members can view open opportunities and their own",
-            "members can publish opportunities as themselves",
-            "owners can update their opportunities",
+            "signed-in members can view profiles", "users can create their own profile",
+            "users can update their own profile", "signed-in members can read posts",
+            "members can publish their own posts", "members can delete their own posts",
+            "signed-in members can read likes", "members can like posts",
+            "members can remove own likes", "signed-in members can read comments",
+            "members can comment as themselves", "members can delete own comments",
+            "members can send connection requests", "participants can read their messages",
+            "members can send messages as themselves", "recipients can mark messages as read",
+            "members can view their own connection requests", "recipients can respond to requests",
+            "requesters can retry declined requests", "members can view open opportunities and their own",
+            "members can publish opportunities as themselves", "owners can update their opportunities",
             "owners can delete their opportunities",
         ):
             if required_policy not in sql:
