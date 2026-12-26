@@ -12,7 +12,7 @@
 </main><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script>
 const db=window.supabase.createClient("https://llblhfaohbwymyxqyazm.supabase.co","sb_publishable_AUKoHYQ3bRVszQFk5bprag_bv9Jva_w");
 const statusNode=document.getElementById("status"),list=document.getElementById("members"),search=document.getElementById("search"),moreButton=document.getElementById("load-more");
-const PAGE_SIZE=30;let me=null,profiles=[],requests=[],offset=0,hasMore=false,loading=false,searchTimer=null,requestVersion=0;
+const PAGE_SIZE=30;let me=null,profiles=[],requests=[],cursor=null,hasMore=false,loading=false,searchTimer=null,requestVersion=0;
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function safeSearch(value){return value.normalize("NFKC").replace(/[^\p{L}\p{N}_ -]/gu," ").replace(/\s+/g," ").trim().slice(0,80);}
 function connectionFor(profileId,outgoing){
@@ -36,29 +36,34 @@ function render(){
  else statusNode.textContent="Showing "+profiles.length+" member(s) loaded. Keep exploring to see more.";
  moreButton.hidden=!hasMore;moreButton.disabled=loading;moreButton.textContent=loading?"Loading…":"Load more members";
 }
-async function loadConnections(){
+async function loadConnections(version){
+ if(version!==requestVersion)return;
  const ids=profiles.map(p=>p.id);if(!ids.length){requests=[];return;}
  const [outgoing,incoming]=await Promise.all([
   db.from("connection_requests").select("id,requester_id,recipient_id,status").eq("requester_id",me.id).in("recipient_id",ids),
   db.from("connection_requests").select("id,requester_id,recipient_id,status").eq("recipient_id",me.id).in("requester_id",ids)
  ]);
+ if(version!==requestVersion)return;
  if(outgoing.error||incoming.error)throw outgoing.error||incoming.error;
  requests=[...(outgoing.data||[]),...(incoming.data||[])];
 }
 async function loadPage(reset=false){
  if(loading&&!reset)return;
- if(reset){offset=0;profiles=[];hasMore=false;requestVersion++;}
+ if(reset){cursor=null;profiles=[];requests=[];hasMore=false;requestVersion++;}
  const version=requestVersion;loading=true;render();
  const term=safeSearch(search.value);
  let query=db.from("profiles").select("id,full_name,username,bio").neq("id",me.id)
-  .order("full_name",{ascending:true,nullsFirst:false}).order("id",{ascending:true})
-  .range(offset,offset+PAGE_SIZE-1);
+  .order("id",{ascending:true}).limit(PAGE_SIZE+1);
+ if(cursor)query=query.gt("id",cursor);
  if(term)query=query.or("full_name.ilike.%"+term+"%,username.ilike.%"+term+"%,bio.ilike.%"+term+"%");
  const {data,error}=await query;
  if(version!==requestVersion)return;
  if(error){loading=false;statusNode.textContent="Member search could not be completed: "+error.message;moreButton.hidden=true;return;}
- const page=data||[];profiles=reset?profiles.concat(page):profiles.concat(page);offset+=page.length;hasMore=page.length===PAGE_SIZE;
- try{await loadConnections();}catch(e){loading=false;statusNode.textContent="Members loaded, but connection details could not be refreshed: "+e.message;render();return;}
+ const fetched=data||[],page=fetched.slice(0,PAGE_SIZE);hasMore=fetched.length>PAGE_SIZE;
+ if(page.length)cursor=page[page.length-1].id;
+ profiles=profiles.concat(page);
+ try{await loadConnections(version);}catch(e){if(version!==requestVersion)return;loading=false;statusNode.textContent="Members loaded, but connection details could not be refreshed: "+e.message;render();return;}
+ if(version!==requestVersion)return;
  loading=false;render();
 }
 list.addEventListener("click",async e=>{
@@ -68,7 +73,7 @@ list.addEventListener("click",async e=>{
  else if(b.dataset.accept)result=await db.from("connection_requests").update({status:"accepted"}).eq("id",Number(b.dataset.accept)).eq("recipient_id",me.id);
  else if(b.dataset.decline)result=await db.from("connection_requests").update({status:"declined"}).eq("id",Number(b.dataset.decline)).eq("recipient_id",me.id);
  if(result?.error){statusNode.textContent="Action failed: "+result.error.message;b.disabled=false;return;}
- try{await loadConnections();render();}catch(error){statusNode.textContent="Connection updated, but the directory could not refresh: "+error.message;b.disabled=false;}
+ try{await loadConnections(requestVersion);render();}catch(error){statusNode.textContent="Connection updated, but the directory could not refresh: "+error.message;b.disabled=false;}
 });
 moreButton.addEventListener("click",()=>loadPage(false));
 search.addEventListener("input",()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>loadPage(true),250);});
