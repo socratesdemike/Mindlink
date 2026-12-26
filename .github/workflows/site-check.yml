@@ -39,6 +39,8 @@ jobs:
               parse_sql(path.read_text(encoding="utf-8"))
               print("PostgreSQL syntax passed:", path)
           PY
+      - name: Audit SECURITY DEFINER functions
+        run: python scripts/check-sql-security.py
       - name: Check page structure and local references
         run: node scripts/check-site.mjs
       - name: Check local references and privileged-key markers
