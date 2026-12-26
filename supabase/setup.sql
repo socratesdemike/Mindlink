@@ -17,7 +17,8 @@ alter table public.profiles enable row level security;
 
 alter table public.profiles drop constraint if exists profiles_username_format;
 alter table public.profiles add constraint profiles_username_format
-  check (username is null or username ~ '^[a-z0-9_]{3,30}
+  check (username is null or username ~ '^[a-z0-9_]{3,30}$');
+
 drop policy if exists "Profiles are viewable by everyone" on public.profiles;
 drop policy if exists "Signed-in members can view profiles" on public.profiles;
 create policy "Signed-in members can view profiles"
