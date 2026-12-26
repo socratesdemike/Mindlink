@@ -15,8 +15,12 @@ The repository contains a static HTML/CSS/JavaScript web app with Supabase authe
 - Member profiles and member discovery.
 - A community feed with posts, likes and comments.
 - Connection requests.
-- Private direct messages.
-- An opportunities board for jobs, scholarships, projects, learning and collaboration.
+- Private direct messages with paginated inbox and read receipts.
+- In-app notifications for connections, messages and post activity.
+- An opportunities board for jobs, scholarships, projects, learning and collaboration with keyset pagination.
+- A searchable knowledge library with member bookmarks.
+- Public and private communities with membership approval and group discussions.
+- Member skills and portfolio showcases in the discovery directory.
 
 ## Important status note
 
