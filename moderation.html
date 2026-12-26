@@ -33,7 +33,7 @@ async function recordAction(report,action,notes){
 }
 async function loadReports(){
  const root=el("report-queue");root.replaceChildren();
- const {data,error}=await db.from("content_reports").select("id,reporter_id,target_type,target_id,reported_member_id,reason,details,status,created_at,moderator_notes").order("created_at",{ascending:false}).limit(100);
+ const {data,error}=await db.from("content_reports").select("id,reporter_id,target_type,target_id,reported_member_id,reason,details,status,created_at").order("created_at",{ascending:false}).limit(100);
  if(error){root.textContent="Report queue unavailable. Confirm the latest database setup is applied and moderator access is assigned.";return;}
  if(!data.length){root.textContent="No open reports.";return;}
  for(const report of data){
@@ -42,14 +42,15 @@ async function loadReports(){
   item.append(safe("p","Target: "+report.target_id+" | Submitted: "+new Date(report.created_at).toLocaleString()));
   item.append(safe("p","Details: "+(report.details||"No additional details supplied.")));
   const status=document.createElement("select");for(const s of ["open","reviewing","actioned","dismissed"]){const o=safe("option",s);o.value=s;o.selected=report.status===s;status.append(o);}
-  const notes=document.createElement("textarea");notes.maxLength=2000;notes.placeholder="Internal moderator notes (visible to moderators only)";notes.value=report.moderator_notes||"";
+  const {data:privateNote}=await db.from("moderation_report_private_notes").select("notes").eq("report_id",report.id).maybeSingle();
+  const notes=document.createElement("textarea");notes.maxLength=2000;notes.placeholder="Internal moderator notes (moderators only)";notes.value=privateNote?.notes||"";
   const save=document.createElement("button");save.type="button";save.className="button";save.textContent="Save review";
-  save.addEventListener("click",async()=>{save.disabled=true;try{const {error}=await db.from("content_reports").update({status:status.value,moderator_notes:notes.value.trim(),reviewed_by:user.id,reviewed_at:new Date().toISOString()}).eq("id",report.id);if(error)throw error;await recordAction(report,"review_completed",notes.value.trim());await loadAll();}catch(e){el("desk-status").textContent="Could not save review. Check moderator permissions and try again.";save.disabled=false;}});
+  save.addEventListener("click",async()=>{save.disabled=true;try{const {error}=await db.from("content_reports").update({status:status.value,reviewed_by:user.id,reviewed_at:new Date().toISOString()}).eq("id",report.id);if(error)throw error;const {error:noteError}=await db.from("moderation_report_private_notes").upsert({report_id:report.id,notes:notes.value.trim(),updated_by:user.id,updated_at:new Date().toISOString()},{onConflict:"report_id"});if(noteError)throw noteError;await recordAction(report,"review_completed","Private review note updated.");await loadAll();}catch(e){el("desk-status").textContent="Could not save review. Check moderator permissions and try again.";save.disabled=false;}});
   item.append(safe("label","Decision"),status,safe("label","Internal notes"),notes);
   const actions=document.createElement("div");actions.className="row-actions";actions.append(save);
   if(["post","comment","opportunity"].includes(report.target_type)){
    const remove=document.createElement("button");remove.type="button";remove.className="button";remove.textContent="Remove reported content";
-   remove.addEventListener("click",async()=>{if(!confirm("Remove this reported public content? This cannot be undone."))return;remove.disabled=true;try{const table=report.target_type==="post"?"posts":report.target_type==="comment"?"post_comments":"opportunities";const {error}=await db.from(table).delete().eq("id",Number(report.target_id));if(error)throw error;await recordAction(report,"content_removed","Reported content removed after moderator review.");const {error:upErr}=await db.from("content_reports").update({status:"actioned",moderator_notes:notes.value.trim(),reviewed_by:user.id,reviewed_at:new Date().toISOString()}).eq("id",report.id);if(upErr)throw upErr;await loadAll();}catch(e){el("desk-status").textContent="Content removal failed. Verify target ID and permissions.";remove.disabled=false;}});
+   remove.addEventListener("click",async()=>{if(!confirm("Remove this reported public content? This cannot be undone."))return;remove.disabled=true;try{const table=report.target_type==="post"?"posts":report.target_type==="comment"?"post_comments":"opportunities";const {error}=await db.from(table).delete().eq("id",Number(report.target_id));if(error)throw error;await recordAction(report,"content_removed","Reported content removed after moderator review.");const {error:upErr}=await db.from("content_reports").update({status:"actioned",reviewed_by:user.id,reviewed_at:new Date().toISOString()}).eq("id",report.id);if(upErr)throw upErr;const {error:noteError}=await db.from("moderation_report_private_notes").upsert({report_id:report.id,notes:notes.value.trim(),updated_by:user.id,updated_at:new Date().toISOString()},{onConflict:"report_id"});if(noteError)throw noteError;await loadAll();}catch(e){el("desk-status").textContent="Content removal failed. Verify target ID and permissions.";remove.disabled=false;}});
    actions.append(remove);
   }
   if(report.reported_member_id){
@@ -62,7 +63,7 @@ async function loadReports(){
 }
 async function loadAppeals(){
  const root=el("appeal-queue");root.replaceChildren();
- const {data,error}=await db.from("report_appeals").select("id,report_id,appellant_id,appeal_text,status,created_at,moderator_notes").eq("status","pending").order("created_at",{ascending:true}).limit(100);
+ const {data,error}=await db.from("report_appeals").select("id,report_id,appellant_id,appeal_text,status,created_at").eq("status","pending").order("created_at",{ascending:true}).limit(100);
  if(error){root.textContent="Appeals unavailable. Confirm database setup and moderator permissions.";return;}
  if(!data.length){root.textContent="No pending appeals.";return;}
  for(const appeal of data){
@@ -71,18 +72,19 @@ async function loadAppeals(){
   item.append(safe("p","Member: "+appeal.appellant_id+" · "+new Date(appeal.created_at).toLocaleString()));
   item.append(safe("p",appeal.appeal_text));
   const decision=document.createElement("select");for(const s of ["accepted","rejected"]){const o=safe("option",s);o.value=s;decision.append(o);}
-  const notes=document.createElement("textarea");notes.maxLength=2000;notes.placeholder="Internal appeal review notes";notes.value=appeal.moderator_notes||"";
+  const {data:privateNote}=await db.from("moderation_appeal_private_notes").select("notes").eq("appeal_id",appeal.id).maybeSingle();
+  const notes=document.createElement("textarea");notes.maxLength=2000;notes.placeholder="Internal appeal review notes (moderators only)";notes.value=privateNote?.notes||"";
   const save=document.createElement("button");save.type="button";save.className="button";save.textContent="Record appeal decision";
-  save.addEventListener("click",async()=>{save.disabled=true;const {error}=await db.from("report_appeals").update({status:decision.value,moderator_notes:notes.value.trim(),reviewed_by:user.id,reviewed_at:new Date().toISOString()}).eq("id",appeal.id);if(error){save.disabled=false;el("desk-status").textContent="Could not save appeal decision. Check permissions.";return;}await loadAppeals();});
+  save.addEventListener("click",async()=>{save.disabled=true;const {error}=await db.from("report_appeals").update({status:decision.value,reviewed_by:user.id,reviewed_at:new Date().toISOString()}).eq("id",appeal.id);if(error){save.disabled=false;el("desk-status").textContent="Could not save appeal decision. Check permissions.";return;}const {error:noteError}=await db.from("moderation_appeal_private_notes").upsert({appeal_id:appeal.id,notes:notes.value.trim(),updated_by:user.id,updated_at:new Date().toISOString()},{onConflict:"appeal_id"});if(noteError){save.disabled=false;el("desk-status").textContent="Decision saved, but private notes could not be saved. Retry notes.";return;}await loadAppeals();});
   item.append(safe("label","Decision"),decision,safe("label","Internal notes"),notes,save);root.append(item);
  }
 }
 async function loadDeletionRequests(){
  const root=el("deletion-queue");root.replaceChildren();
- const {data,error}=await db.from("account_deletion_requests").select("id,user_id,reason,status,created_at,admin_notes").eq("status","pending").order("created_at",{ascending:true}).limit(100);
+ const {data,error}=await db.from("account_deletion_requests").select("id,user_id,reason,status,created_at").eq("status","pending").order("created_at",{ascending:true}).limit(100);
  if(error){root.textContent="Deletion request queue unavailable.";return;}
  if(!data.length){root.textContent="No pending account deletion requests.";return;}
- for(const req of data){const item=document.createElement("article");item.className="entry";item.append(safe("h3","Request #"+req.id));item.append(safe("p","Account ID: "+req.user_id+" · Submitted: "+new Date(req.created_at).toLocaleString()));item.append(safe("p","Reason: "+(req.reason||"No reason provided.")));const decision=document.createElement("select");for(const s of ["approved","rejected"]){const o=safe("option",s);o.value=s;decision.append(o);}const notes=document.createElement("textarea");notes.maxLength=2000;notes.placeholder="Private administrator notes";notes.value=req.admin_notes||"";const save=document.createElement("button");save.type="button";save.className="button";save.textContent="Save administrator decision";save.addEventListener("click",async()=>{save.disabled=true;const {error}=await db.from("account_deletion_requests").update({status:decision.value,admin_notes:notes.value.trim(),reviewed_by:user.id,reviewed_at:new Date().toISOString()}).eq("id",req.id);if(error){save.disabled=false;el("desk-status").textContent="Could not update deletion request. Confirm administrator permissions.";return;}await loadDeletionRequests();});item.append(safe("label","Decision"),decision,safe("label","Administrator notes"),notes,save);root.append(item);}
+ for(const req of data){const {data:privateNote}=await db.from("account_deletion_private_notes").select("notes").eq("request_id",req.id).maybeSingle();const item=document.createElement("article");item.className="entry";item.append(safe("h3","Request #"+req.id));item.append(safe("p","Account ID: "+req.user_id+" · Submitted: "+new Date(req.created_at).toLocaleString()));item.append(safe("p","Reason: "+(req.reason||"No reason provided.")));const decision=document.createElement("select");for(const s of ["approved","rejected"]){const o=safe("option",s);o.value=s;decision.append(o);}const notes=document.createElement("textarea");notes.maxLength=2000;notes.placeholder="Private administrator notes";notes.value=privateNote?.notes||"";const save=document.createElement("button");save.type="button";save.className="button";save.textContent="Save administrator decision";save.addEventListener("click",async()=>{save.disabled=true;const {error}=await db.from("account_deletion_requests").update({status:decision.value,reviewed_by:user.id,reviewed_at:new Date().toISOString()}).eq("id",req.id);if(error){save.disabled=false;el("desk-status").textContent="Could not update deletion request. Confirm administrator permissions.";return;}const {error:noteError}=await db.from("account_deletion_private_notes").upsert({request_id:req.id,notes:notes.value.trim(),updated_by:user.id,updated_at:new Date().toISOString()},{onConflict:"request_id"});if(noteError){save.disabled=false;el("desk-status").textContent="Decision saved, but private notes could not be saved. Retry notes.";return;}await loadDeletionRequests();});item.append(safe("label","Decision"),decision,safe("label","Administrator notes"),notes,save);root.append(item);}
 }
 async function loadActions(){
  const root=el("action-log");root.replaceChildren();
