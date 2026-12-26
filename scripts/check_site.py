@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 REQUIRED = [
     "index.html", "about.html", "auth.html", "dashboard.html",
     "feed.html", "members.html", "messages.html", "opportunities.html",
-    "privacy.html", "terms.html", "community-guidelines.html", "safety.html", "moderation.html", "styles.css",
+    "privacy.html", "terms.html", "community-guidelines.html", "safety.html", "moderation.html", "privacy-center.html", "styles.css",
     "auth.js", "script.js",
 ]
 
@@ -90,7 +90,7 @@ def main():
         errors.append("Missing Supabase setup script: supabase/setup.sql")
     else:
         sql = sql_path.read_text(encoding="utf-8").lower()
-        for table in ("profiles", "posts", "post_likes", "post_comments", "connection_requests", "messages", "opportunities", "member_blocks", "content_reports", "moderator_roles", "report_appeals", "moderation_actions", "moderation_notices"):
+        for table in ("profiles", "posts", "post_likes", "post_comments", "connection_requests", "messages", "opportunities", "member_blocks", "content_reports", "moderator_roles", "report_appeals", "moderation_actions", "moderation_notices", "account_deletion_requests"):
             if f"create table if not exists public.{table}" not in sql:
                 errors.append(f"Supabase setup is missing table definition: {table}")
             if f"alter table public.{table} enable row level security" not in sql:
@@ -113,6 +113,8 @@ def main():
             "moderators can update reports", "members can appeal reports against themselves",
             "members and moderators can view appeals", "moderators can review appeals",
             "moderators can record moderation actions", "moderators can send moderation notices",
+            "members can submit deletion requests", "members and admins can view deletion requests",
+            "admins can review deletion requests",
         ):
             if required_policy not in sql:
                 errors.append(f"Missing expected database policy: {required_policy}")
@@ -130,6 +132,10 @@ def main():
             errors.append("Profile username and HTTPS avatar constraints are missing")
         if "grant update (read_at) on public.messages to authenticated" not in sql:
             errors.append("Message updates are not restricted to the read_at column")
+        if "create or replace function public.is_mindlink_admin" not in sql:
+            errors.append("Administrator authorization helper is missing")
+        if "account_deletion_one_pending_idx" not in sql:
+            errors.append("Duplicate pending deletion requests are not prevented")
         if "create or replace function public.is_mindlink_moderator" not in sql:
             errors.append("Moderator authorization helper is missing")
         if "revoke all on public.moderator_roles from public, anon, authenticated" not in sql:
