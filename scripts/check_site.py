@@ -55,11 +55,18 @@ def main():
             if not target.exists():
                 errors.append(f"{page.name}: missing local reference: {value}")
 
-    # A browser-facing project must never contain a Supabase service-role secret.
-    for source in list(ROOT.glob("*.js")) + list(ROOT.glob("*.html")):
+    # A browser-facing project must never contain privileged Supabase credentials.
+    # Scan recursively so new feature folders receive the same protection.
+    browser_sources = [
+        *ROOT.rglob("*.js"),
+        *ROOT.rglob("*.html"),
+    ]
+    for source in browser_sources:
+        if any(part in {".git", "node_modules", ".venv"} for part in source.parts):
+            continue
         content = source.read_text(encoding="utf-8", errors="replace").lower()
-        if "service_role" in content or "secret_key" in content:
-            errors.append(f"{source.name}: possible privileged secret reference; inspect before release")
+        if any(marker in content for marker in ("service_role", "secret_key", "sb_secret_")):
+            errors.append(f"{source.relative_to(ROOT)}: possible privileged secret reference; inspect before release")
 
 
     # Static database guardrails: the live Supabase project still needs a separate
