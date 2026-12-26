@@ -546,7 +546,13 @@ create policy "Members can view their own moderation notices" on public.moderati
 for select to authenticated using (auth.uid() = member_id or public.is_mindlink_moderator());
 drop policy if exists "Moderators can send moderation notices" on public.moderation_notices;
 create policy "Moderators can send moderation notices" on public.moderation_notices
-for insert to authenticated with check (public.is_mindlink_moderator());
+for insert to authenticated with check (public.is_mindlink_moderator() and exists (
+  select 1 from public.content_reports r
+  where r.id = report_id and r.reported_member_id = member_id
+    and r.status in ('actioned','dismissed')
+));
 revoke all on public.moderation_notices from anon;
 grant select, insert on public.moderation_notices to authenticated;
+revoke insert on public.moderation_notices from authenticated;
+grant insert (report_id, member_id, notice_text) on public.moderation_notices to authenticated;
 grant usage, select on sequence public.moderation_notices_id_seq to authenticated;
