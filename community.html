@@ -25,6 +25,7 @@
 <p id="community-description" class="muted"></p>
 <p id="space-status" role="status" aria-live="polite">Checking membership…</p>
 <section id="member-space" hidden>
+<div class="post-actions"><button id="leave-community" class="button button-quiet" type="button" hidden>Leave community</button></div>
 <section class="panel">
 <h2>Share with this community</h2>
 <form id="post-form"><textarea id="post-content" maxlength="3000" required placeholder="Share an idea or useful update with your community…"></textarea><div class="post-actions"><button class="button" type="submit">Publish post</button><span id="post-status" role="status"></span></div></form>
@@ -121,6 +122,15 @@ el("post-form").addEventListener("submit",async event=>{
  }catch(error){el("post-status").textContent="Could not publish your post. Check your membership and try again.";}
  finally{button.disabled=false;}
 });
+el("leave-community").addEventListener("click",async()=>{
+ if(role==="owner"||!confirm("Leave this community? You will lose access to its posts until you join again."))return;
+ const button=el("leave-community");button.disabled=true;
+ try{
+  const {error}=await db.from("community_members").delete().eq("community_id",communityId).eq("member_id",me.id);
+  if(error)throw error;
+  el("member-space").hidden=true;status("You left this community. You can request or join again from the communities directory.");
+ }catch(error){status("Could not leave this community. Try again.");button.disabled=false;}
+});
 more.addEventListener("click",()=>loadPosts(false));
 async function start(){
  if(!db){status("MINDLINK service unavailable. Check your connection and reload.");return;}
@@ -137,7 +147,7 @@ async function start(){
    status(membership?.status==="pending"?"Your request to join is awaiting approval.":"Join this community before viewing its posts.");
    el("member-space").hidden=true;return;
   }
-  role=membership.role;el("member-space").hidden=false;status("Membership active · "+role);
+  role=membership.role;el("member-space").hidden=false;el("leave-community").hidden=role==="owner";status("Membership active · "+role);
   if(role==="owner"||role==="moderator"){el("membership-management").hidden=false;await loadMembershipRequests();}
   await loadPosts(true);
  }catch(error){status("MINDLINK could not verify your membership. Check your connection and try again.");}
