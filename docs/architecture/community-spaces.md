@@ -11,7 +11,7 @@ The first community-space release supports:
 - Publishing and reading posts inside communities.
 - Leaving communities and manager removal of other members.
 
-The creator is assigned the owner membership by a database trigger. Community metadata is discoverable to signed-in members; private community posts and member lists remain restricted to active members.
+The creator is assigned the owner membership by a database trigger. Community metadata is discoverable to signed-in members; private community posts and member lists remain restricted to active members. Member-block rules also hide blocked members from one another's community membership listings and hide posts authored by a blocked account.
 
 ## Access verification
 
@@ -22,6 +22,7 @@ Test with accounts A, B and C:
 4. B cannot approve another member or edit community ownership.
 5. A can remove B; B then loses access to private posts.
 6. A member cannot read or publish in a community after leaving.
-7. Anonymous users cannot read community data.
+7. A blocked member's community posts and membership listing are hidden from the blocking account, and vice versa.
+8. Anonymous users cannot read community data.
 
 The migration's SQL syntax checks do not prove RLS behaviour. Complete these independent-account tests before enabling public rollout.
