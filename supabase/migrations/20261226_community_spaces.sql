@@ -129,7 +129,13 @@ with check (public.can_manage_community(id));
 drop policy if exists "Members can view memberships in their communities" on public.community_members;
 create policy "Members can view memberships in their communities"
 on public.community_members for select to authenticated
-using (member_id = auth.uid() or public.is_community_member(community_id));
+using (
+  member_id = auth.uid()
+  or (
+    public.is_community_member(community_id)
+    and not public.is_blocked_pair(auth.uid(), member_id)
+  )
+);
 
 drop policy if exists "Members can join or request to join communities" on public.community_members;
 create policy "Members can join or request to join communities"
@@ -157,7 +163,10 @@ using (
 drop policy if exists "Active members can read community posts" on public.community_posts;
 create policy "Active members can read community posts"
 on public.community_posts for select to authenticated
-using (public.is_community_member(community_id));
+using (
+  public.is_community_member(community_id)
+  and not public.is_blocked_pair(auth.uid(), author_id)
+);
 
 drop policy if exists "Active members can publish community posts" on public.community_posts;
 create policy "Active members can publish community posts"
