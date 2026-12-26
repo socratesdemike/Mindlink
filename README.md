@@ -1,42 +1,45 @@
 # MINDLINK
 
-**Connecting people, knowledge, talents and opportunities across the world.**
+**Your people. Your potential.**
 
-Founded by **Michael F. Otieno**.
+An independent community platform project founded by **Michael F. Otieno** and **Okechole Kehai**.
 
-## What is MINDLINK?
-MINDLINK is an early-stage project concept for a platform intended to help people connect, share knowledge and skills, and discover opportunities.
+## Product vision
 
-## Current status
-MINDLINK is at the concept and planning stage. The features and plans in this repository are proposals, not a finished or launched product.
+MINDLINK aims to help people discover useful connections, share knowledge and skills, showcase their talents, collaborate and find opportunities. The ambition is global; the engineering approach is human-first, privacy-conscious and evidence-led.
 
-## Goals
-- Make it easier to discover useful connections.
-- Support knowledge, skill and experience sharing.
-- Improve access to learning, collaboration and opportunities.
-- Build responsibly with community feedback.
+## Current prototype
 
-## Principles
-Respect users and their privacy; be transparent; design for accessibility; protect accounts and information; test with users before making promises.
-
-## Contributing
-Read [CONTRIBUTING.md](CONTRIBUTING.md) before proposing or submitting work. Agree in writing on ownership, confidentiality and permitted use before substantial work begins.
-
-**Project founder:** Michael F. Otieno.
-
-
-## Current prototype modules
-
-- Supabase email registration, sign-in and password recovery.
+The repository contains a static HTML/CSS/JavaScript web app with Supabase authentication and prototype modules for:
+- Email registration, sign-in and password recovery.
 - Member profiles and member discovery.
-- Community feed with posts, likes and comments.
-- Connection requests with accept/decline actions.
-- Private direct messages (database setup required).
+- A community feed with posts, likes and comments.
+- Connection requests.
+- Private direct messages.
+
+## Important status note
+
+This is an early-stage prototype, not a finished production social network. The application database setup script has not yet been confirmed as executed in the Supabase project. Features must be tested with separate accounts, and security, moderation, privacy and operational controls must be reviewed before a public launch.
 
 ## Database setup
 
-Open the Supabase project SQL Editor, review `supabase/setup.sql`, and run it to create the application tables and row-level security policies. This is a prototype setup script, not a substitute for a production security review. Never expose a Supabase service-role key in browser code.
+Review `supabase/setup.sql` in the Supabase SQL Editor before running it. Confirm the project and existing schema first. Never expose a Supabase service-role key in browser code. The browser may use the project's public publishable key only when Row Level Security and policies are correctly configured.
 
-## Before a public launch
+## Before production
 
-Configure and test Supabase email confirmation and redirect URLs; verify database policies with separate test accounts; add reporting, blocking, moderation, spam/rate limiting, data export/deletion, privacy and terms pages, backups, monitoring, automated tests and accessibility checks. The public site should be treated as an early-stage prototype until these checks are complete.
+- Confirm database schema and migrations against the live project.
+- Test signup, email confirmation, sign-in, recovery and sign-out.
+- Test profile updates, discovery, requests, posts, likes, comments and messaging using separate accounts.
+- Review every Row Level Security policy and database grant.
+- Add reporting, blocking, moderation workflows, spam/rate limiting and account recovery safeguards.
+- Complete privacy, terms, data export/deletion and retention policies.
+- Add automated tests, monitoring, backups, accessibility checks and incident response.
+- Review performance, mobile behaviour and deployment configuration.
+
+## Project ownership and contributions
+
+The founding partners are **Michael F. Otieno** and **Okechole Kehai**. Contributions should be agreed in writing, including ownership, confidentiality, access and permitted use, before substantial work begins.
+
+## Development branch
+
+The current completion work is being prepared on `mindlink/completion-pass` so the existing default branch remains protected until review and validation are complete.
