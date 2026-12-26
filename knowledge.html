@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Discover and share useful learning resources, research, courses and tools with the MINDLINK community.">
+<title>MINDLINK | Knowledge Library</title>
+<link rel="icon" type="image/svg+xml" href="assets/mindlink-icon.svg">
+<link rel="stylesheet" href="styles.css">
+<style>
+.library{max-width:980px;margin:28px auto;padding:0 16px;text-align:left}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.panel,.resource{background:#fff;border:1px solid #e2e6ec;border-radius:14px;padding:18px;margin:16px 0}
+.panel label{display:block;font-weight:650;margin:12px 0 6px}
+.panel input,.panel select,.panel textarea{box-sizing:border-box;width:100%;padding:11px;border:1px solid #cbd2dc;border-radius:8px;font:inherit}
+.panel textarea{min-height:90px}
+.filters{display:grid;grid-template-columns:1fr 220px;gap:10px}
+.filters input,.filters select{padding:11px;border:1px solid #cbd2dc;border-radius:8px;font:inherit}
+.muted{opacity:.72;font-size:.9rem}.resource h3{margin:0 0 6px}.resource p{white-space:pre-wrap;overflow-wrap:anywhere}
+.resource-meta{font-size:.88rem;opacity:.72}.tags{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
+.tag{font-size:.8rem;border-radius:14px;padding:4px 9px;background:#eef2f8}
+.actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#load-more[hidden]{display:none}
+@media(max-width:620px){.filters{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main class="library">
+<div class="top"><a class="brand-logo" href="index.html" aria-label="MINDLINK home"><img src="assets/mindlink-logo.svg" alt="MINDLINK"></a><a href="dashboard.html">My profile</a></div>
+<h1>Knowledge Library</h1>
+<p>Share useful knowledge. Discover research, courses, articles, tools and learning resources contributed by the MINDLINK community.</p>
+<section class="panel">
+<h2>Share a resource</h2>
+<form id="resource-form">
+<label for="resource-title">Resource title</label><input id="resource-title" maxlength="140" minlength="5" required>
+<label for="resource-summary">What makes it useful?</label><textarea id="resource-summary" maxlength="2000" minlength="20" required></textarea>
+<label for="resource-category">Category</label>
+<select id="resource-category"><option value="article">Article</option><option value="course">Course</option><option value="video">Video</option><option value="document">Document</option><option value="tool">Tool</option><option value="research">Research</option><option value="other">Other</option></select>
+<label for="resource-url">Resource link (HTTPS only)</label><input id="resource-url" type="url" placeholder="https://…" required>
+<label for="resource-tags">Tags (optional, comma-separated; up to 8)</label><input id="resource-tags" maxlength="240" placeholder="physics, research, learning">
+<button class="button" type="submit">Publish resource</button>
+<p id="form-status" role="status"></p>
+</form>
+</section>
+<section>
+<h2>Explore knowledge</h2>
+<div class="filters">
+<input id="search" type="search" maxlength="80" placeholder="Search titles and summaries" aria-label="Search knowledge resources">
+<select id="filter" aria-label="Filter by category"><option value="">All categories</option><option value="article">Articles</option><option value="course">Courses</option><option value="video">Videos</option><option value="document">Documents</option><option value="tool">Tools</option><option value="research">Research</option><option value="other">Other</option></select>
+</div>
+<p id="list-status" class="muted" role="status" aria-live="polite">Loading resources…</p>
+<div id="resources" aria-live="polite"></div>
+<button id="load-more" class="button" type="button" hidden>Load more resources</button>
+</section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const db=window.supabase?.createClient?.("https://llblhfaohbwymyxqyazm.supabase.co","sb_publishable_AUKoHYQ3bRVszQFk5bprag_bv9Jva_w");
+const el=id=>document.getElementById(id);
+const form=el("resource-form"),formStatus=el("form-status"),listStatus=el("list-status"),list=el("resources"),filter=el("filter"),search=el("search"),more=el("load-more");
+let me=null,items=[],cursor=null,hasMore=false,loading=false,version=0,timer=null;
+const PAGE_SIZE=30;
+const categoryName=value=>({article:"Article",course:"Course",video:"Video",document:"Document",tool:"Tool",research:"Research",other:"Other"}[value]||"Resource");
+function node(tag,cls,value){const n=document.createElement(tag);if(cls)n.className=cls;if(value!==undefined)n.textContent=value;return n;}
+function safeTerm(value){return value.normalize("NFKC").replace(/[^\p{L}\p{N}_ -]/gu," ").replace(/\s+/g," ").trim().slice(0,80);}
+function render(){
+ list.replaceChildren();
+ if(!items.length&&!loading)listStatus.textContent="No resources found. Share the first useful resource.";
+ else listStatus.textContent="Showing "+items.length+" resource(s) loaded.";
+ for(const item of items){
+  const card=node("article","resource"),heading=node("h3","",item.title);
+  const meta=node("p","resource-meta",categoryName(item.category)+" · "+(item.author||"MINDLINK member")+" · "+new Date(item.created_at).toLocaleDateString());
+  const summary=node("p","",item.summary);card.append(heading,meta,summary);
+  if(item.tags?.length){const tags=node("div","tags");for(const value of item.tags)tags.append(node("span","tag",value));card.append(tags);}
+  const actions=node("div","actions"),link=node("a","","Open resource");link.href=item.resource_url;link.target="_blank";link.rel="noopener noreferrer";actions.append(link);
+  if(item.owner_id===me.id){const archive=node("button","button","Archive");archive.type="button";archive.addEventListener("click",()=>archiveResource(item,archive));actions.append(archive);}
+  card.append(actions);list.append(card);
+ }
+ more.hidden=!hasMore;more.disabled=loading;more.textContent=loading?"Loading…":"Load more resources";
+}
+async function loadPage(reset=false){
+ if(loading&&!reset)return;
+ if(reset){cursor=null;items=[];hasMore=false;version++;}
+ const current=version;loading=true;render();
+ try{
+  let query=db.from("knowledge_resources").select("id,owner_id,title,summary,category,resource_url,tags,created_at,status").eq("status","published");
+  if(filter.value)query=query.eq("category",filter.value);
+  const term=safeTerm(search.value);
+  if(term)query=query.or("title.ilike.%"+term+"%,summary.ilike.%"+term+"%");
+  if(cursor!==null)query=query.lt("id",cursor);
+  const {data,error}=await query.order("id",{ascending:false}).limit(PAGE_SIZE+1);
+  if(current!==version)return;
+  if(error)throw error;
+  const fetched=data||[],page=fetched.slice(0,PAGE_SIZE);hasMore=fetched.length>PAGE_SIZE;
+  if(page.length)cursor=page[page.length-1].id;
+  items=reset?page:items.concat(page);
+  const ids=[...new Set(page.map(item=>item.owner_id))];
+  if(ids.length){
+   const {data:profiles}=await db.from("profiles").select("id,full_name,username").in("id",ids);
+   if(current!==version)return;
+   const names=new Map((profiles||[]).map(p=>[p.id,p.full_name||(p.username?"@"+p.username:"MINDLINK member")]));
+   items=items.map(item=>({...item,author:names.get(item.owner_id)||item.author||"MINDLINK member"}));
+  }
+  loading=false;render();
+ }catch(error){
+  if(current!==version)return;
+  loading=false;listStatus.textContent="The knowledge library could not be loaded. Apply its database migration and try again.";
+  more.hidden=!items.length;more.disabled=false;
+ }
+}
+async function archiveResource(item,button){
+ button.disabled=true;
+ try{
+  const {error}=await db.from("knowledge_resources").update({status:"archived"}).eq("id",item.id).eq("owner_id",me.id);
+  if(error)throw error;
+  items=items.filter(resource=>resource.id!==item.id);render();listStatus.textContent="Your resource has been archived.";
+ }catch(error){listStatus.textContent="Could not archive this resource. Try again.";button.disabled=false;}
+}
+form.addEventListener("submit",async event=>{
+ event.preventDefault();
+ const url=el("resource-url").value.trim();
+ if(!/^https:\/\//i.test(url)){formStatus.textContent="Resource links must use HTTPS.";return;}
+ const tags=el("resource-tags").value.split(",").map(tag=>tag.trim().toLowerCase()).filter(Boolean);
+ const uniqueTags=[...new Set(tags)].slice(0,8).map(tag=>tag.slice(0,32));
+ const record={owner_id:me.id,title:el("resource-title").value.trim(),summary:el("resource-summary").value.trim(),category:el("resource-category").value,resource_url:url,tags:uniqueTags};
+ const submit=form.querySelector('button[type="submit"]');submit.disabled=true;formStatus.textContent="Publishing resource…";
+ try{
+  const {error}=await db.from("knowledge_resources").insert(record);if(error)throw error;
+  form.reset();formStatus.textContent="Resource published to the Knowledge Library.";filter.value="";search.value="";await loadPage(true);
+ }catch(error){formStatus.textContent="Could not publish this resource. Check the details and try again.";}
+ finally{submit.disabled=false;}
+});
+filter.addEventListener("change",()=>loadPage(true));
+search.addEventListener("input",()=>{clearTimeout(timer);timer=setTimeout(()=>loadPage(true),250);});
+more.addEventListener("click",()=>loadPage(false));
+(async()=>{
+ if(!db){listStatus.textContent="MINDLINK service unavailable. Check your connection and reload.";return;}
+ try{
+  const {data,error}=await db.auth.getSession();if(error)throw error;
+  if(!data.session){location.href="auth.html";return;}
+  me=data.session.user;await loadPage(true);
+ }catch(error){listStatus.textContent="MINDLINK could not verify your session. Check your connection and reload.";}
+})();
+</script>
+</body>
+</html>
