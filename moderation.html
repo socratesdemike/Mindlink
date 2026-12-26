@@ -18,6 +18,7 @@
 <div class="panel"><h2>Open reports</h2><div id="report-queue">Loading…</div></div>
 <div class="panel"><h2>Appeals</h2><div id="appeal-queue">Loading…</div></div>
 <div class="panel"><h2>Recent moderation actions</h2><div id="action-log">Loading…</div></div>
+<div id="admin-content" class="panel" hidden><h2>Account deletion requests (administrators only)</h2><div id="deletion-queue">Loading…</div></div>
 </section>
 <p><a href="community-guidelines.html">Community guidelines</a> · <a href="dashboard.html">Member profile</a></p>
 </main>
@@ -76,6 +77,13 @@ async function loadAppeals(){
   item.append(safe("label","Decision"),decision,safe("label","Internal notes"),notes,save);root.append(item);
  }
 }
+async function loadDeletionRequests(){
+ const root=el("deletion-queue");root.replaceChildren();
+ const {data,error}=await db.from("account_deletion_requests").select("id,user_id,reason,status,created_at,admin_notes").eq("status","pending").order("created_at",{ascending:true}).limit(100);
+ if(error){root.textContent="Deletion request queue unavailable.";return;}
+ if(!data.length){root.textContent="No pending account deletion requests.";return;}
+ for(const req of data){const item=document.createElement("article");item.className="entry";item.append(safe("h3","Request #"+req.id));item.append(safe("p","Account ID: "+req.user_id+" · Submitted: "+new Date(req.created_at).toLocaleString()));item.append(safe("p","Reason: "+(req.reason||"No reason provided.")));const decision=document.createElement("select");for(const s of ["approved","rejected"]){const o=safe("option",s);o.value=s;decision.append(o);}const notes=document.createElement("textarea");notes.maxLength=2000;notes.placeholder="Private administrator notes";notes.value=req.admin_notes||"";const save=document.createElement("button");save.type="button";save.className="button";save.textContent="Save administrator decision";save.addEventListener("click",async()=>{save.disabled=true;const {error}=await db.from("account_deletion_requests").update({status:decision.value,admin_notes:notes.value.trim(),reviewed_by:user.id,reviewed_at:new Date().toISOString()}).eq("id",req.id);if(error){save.disabled=false;el("desk-status").textContent="Could not update deletion request. Confirm administrator permissions.";return;}await loadDeletionRequests();});item.append(safe("label","Decision"),decision,safe("label","Administrator notes"),notes,save);root.append(item);}
+}
 async function loadActions(){
  const root=el("action-log");root.replaceChildren();
  const {data,error}=await db.from("moderation_actions").select("id,report_id,target_type,target_id,action,notes,created_at").order("created_at",{ascending:false}).limit(30);
@@ -84,6 +92,6 @@ async function loadActions(){
  for(const a of data)root.append(safe("p","#"+a.id+" · "+a.action+" · "+a.target_type+" "+a.target_id+" · "+new Date(a.created_at).toLocaleString()));
 }
 async function loadAll(){await Promise.all([loadReports(),loadAppeals(),loadActions()]);}
-(async()=>{if(!db){el("desk-status").textContent="Moderation service unavailable. Check your connection.";return;}const {data,error}=await db.auth.getSession();if(error||!data.session){location.href="auth.html";return;}user=data.session.user;const {data:allowed,error:roleError}=await db.rpc("is_mindlink_moderator");if(roleError||allowed!==true){el("desk-status").textContent="Access restricted. This account is not assigned a MINDLINK moderator role.";return;}el("desk-status").textContent="Moderator access verified.";el("desk-content").hidden=false;await loadAll();})();
+(async()=>{if(!db){el("desk-status").textContent="Moderation service unavailable. Check your connection.";return;}const {data,error}=await db.auth.getSession();if(error||!data.session){location.href="auth.html";return;}user=data.session.user;const {data:allowed,error:roleError}=await db.rpc("is_mindlink_moderator");const {data:isAdmin}=await db.rpc("is_mindlink_admin");if((roleError||allowed!==true)&&isAdmin!==true){el("desk-status").textContent="Access restricted. This account is not assigned a MINDLINK moderator role.";return;}el("desk-status").textContent=isAdmin===true?"Administrator access verified.": "Moderator access verified.";el("desk-content").hidden=false;if(isAdmin===true){el("admin-content").hidden=false;await loadDeletionRequests();}if(allowed===true)await loadAll();})();
 </script>
 </body></html>

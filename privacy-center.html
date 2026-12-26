@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>MINDLINK | Privacy centre</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+.privacy-centre{max-width:900px;margin:28px auto;padding:0 16px;text-align:left}.panel{border:1px solid #dfe4eb;border-radius:14px;padding:20px;margin:18px 0}.panel label{display:block;font-weight:650;margin:12px 0 6px}.panel textarea{box-sizing:border-box;width:100%;padding:12px;border:1px solid #cbd2dc;border-radius:9px;font:inherit;min-height:100px}.muted{opacity:.72;font-size:.92rem}.entry{padding:12px 0;border-bottom:1px solid #edf0f4}
+</style>
+</head>
+<body><main class="privacy-centre">
+<a class="brand-logo" href="dashboard.html"><img src="assets/mindlink-logo.svg" alt="MINDLINK"></a>
+<h1>Your privacy centre</h1>
+<p>Access a copy of your MINDLINK information and submit an account deletion request. These tools require the current Supabase database setup.</p>
+<p id="privacy-status" role="status">Checking your account…</p>
+<section id="privacy-content" hidden>
+<div class="panel">
+<h2>Download your data</h2>
+<p class="muted">Export the profile, posts, comments, likes, connection requests, messages involving your account, opportunities you posted, blocks, reports, appeals and moderation notices that your account is permitted to access.</p>
+<button id="export-data" class="button" type="button">Prepare my data export</button>
+<p id="export-status" role="status"></p>
+</div>
+<div class="panel">
+<h2>Request account deletion</h2>
+<p class="muted">Submitting a request does not instantly delete your account. An authorised administrator must review it and securely process the deletion. Your request history may disappear when your account is deleted because it is linked to your account record.</p>
+<form id="deletion-form">
+<label for="deletion-reason">Reason (optional)</label>
+<textarea id="deletion-reason" maxlength="1000" placeholder="You may leave this blank. Do not include passwords or sensitive information."></textarea>
+<button class="button" type="submit">Submit deletion request</button>
+<p id="deletion-status" role="status"></p>
+</form>
+<h3>Your requests</h3>
+<div id="deletion-history">Loading…</div>
+</div>
+</section>
+<p><a href="privacy.html">Read privacy information</a> · <a href="dashboard.html">Return to profile</a></p>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const db=window.supabase?.createClient?.("https://llblhfaohbwymyxqyazm.supabase.co","sb_publishable_AUKoHYQ3bRVszQFk5bprag_bv9Jva_w");
+const el=id=>document.getElementById(id);let user=null;
+async function read(table,columns,filter){
+ let query=db.from(table).select(columns);
+ query=filter(query);
+ const {data,error}=await query;
+ if(error)throw new Error(table+": "+error.message);
+ return data||[];
+}
+async function loadDeletionHistory(){
+ const root=el("deletion-history");root.replaceChildren();
+ const {data,error}=await db.from("account_deletion_requests").select("id,status,reason,created_at,reviewed_at").eq("user_id",user.id).order("created_at",{ascending:false}).limit(20);
+ if(error){root.textContent="Request history unavailable. Apply the latest database setup script.";return;}
+ if(!data.length){root.textContent="No deletion requests submitted.";return;}
+ for(const item of data){const row=document.createElement("div");row.className="entry";row.textContent="Request #"+item.id+" · "+item.status+" · "+new Date(item.created_at).toLocaleString();root.append(row);}
+}
+el("export-data").addEventListener("click",async()=>{
+ const button=el("export-data");button.disabled=true;el("export-status").textContent="Preparing your export securely…";
+ try{
+  const id=user.id;
+  const filters=[
+   ["profile","profiles","id,full_name,username,bio,avatar_url,created_at,updated_at",q=>q.eq("id",id)],
+   ["posts","posts","id,user_id,content,created_at",q=>q.eq("user_id",id)],
+   ["likes","post_likes","post_id,user_id,created_at",q=>q.eq("user_id",id)],
+   ["comments","post_comments","id,post_id,user_id,content,created_at",q=>q.eq("user_id",id)],
+   ["connections","connection_requests","id,requester_id,recipient_id,status,created_at,updated_at",q=>q.or("requester_id.eq."+id+",recipient_id.eq."+id)],
+   ["messages","messages","id,sender_id,recipient_id,content,created_at,read_at",q=>q.or("sender_id.eq."+id+",recipient_id.eq."+id)],
+   ["opportunities","opportunities","id,owner_id,title,description,category,location,deadline,apply_url,status,created_at",q=>q.eq("owner_id",id)],
+   ["blocks","member_blocks","id,blocker_id,blocked_id,created_at",q=>q.eq("blocker_id",id)],
+   ["reports","content_reports","id,reporter_id,target_type,target_id,reported_member_id,reason,details,status,created_at,reviewed_at",q=>q.eq("reporter_id",id)],
+   ["appeals","report_appeals","id,report_id,appellant_id,appeal_text,status,created_at,reviewed_at",q=>q.eq("appellant_id",id)],
+   ["moderation_notices","moderation_notices","id,report_id,member_id,notice_text,created_at",q=>q.eq("member_id",id)]
+  ];
+  const entries=await Promise.all(filters.map(async ([key,table,columns,filter])=>[key,await read(table,columns,filter)]));
+  const payload={service:"MINDLINK",exported_at:new Date().toISOString(),account_id:id,data:Object.fromEntries(entries)};
+  const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json"});
+  const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="mindlink-data-export-"+new Date().toISOString().slice(0,10)+".json";document.body.append(a);a.click();a.remove();URL.revokeObjectURL(url);
+  el("export-status").textContent="Your data export has been prepared. Keep the downloaded file private.";
+ }catch(error){el("export-status").textContent="Export could not be completed: "+error.message+". Check that the latest database setup is applied and try again.";}
+ finally{button.disabled=false;}
+});
+el("deletion-form").addEventListener("submit",async event=>{
+ event.preventDefault();const button=event.submitter;button.disabled=true;el("deletion-status").textContent="Submitting request…";
+ const {error}=await db.from("account_deletion_requests").insert({user_id:user.id,reason:el("deletion-reason").value.trim()});
+ if(error){el("deletion-status").textContent="Request could not be submitted. You may already have a pending request, or the latest database setup is required.";button.disabled=false;return;}
+ el("deletion-form").reset();el("deletion-status").textContent="Your deletion request has been recorded for administrator review.";await loadDeletionHistory();button.disabled=false;
+});
+(async()=>{
+ if(!db){el("privacy-status").textContent="Privacy service unavailable. Check your connection and reload.";return;}
+ const {data,error}=await db.auth.getSession();if(error||!data.session){location.href="auth.html";return;}
+ user=data.session.user;el("privacy-content").hidden=false;el("privacy-status").textContent="Signed in as "+(user.email||"MINDLINK member")+".";
+ await loadDeletionHistory();
+})();
+</script>
+</body></html>
