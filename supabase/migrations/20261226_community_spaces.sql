@@ -178,11 +178,15 @@ create policy "Authors and community managers can remove posts"
 on public.community_posts for delete to authenticated
 using (author_id = auth.uid() or public.can_manage_community(community_id));
 
-revoke all on public.communities, public.community_members, public.community_posts from public, anon;
-grant select, insert, update on public.communities to authenticated;
-grant select, insert, delete on public.community_members to authenticated;
+revoke all on public.communities, public.community_members, public.community_posts from public, anon, authenticated;
+grant select on public.communities to authenticated;
+grant insert (name, slug, description, visibility, created_by) on public.communities to authenticated;
+grant update (name, description, visibility, status) on public.communities to authenticated;
+grant select, delete on public.community_members to authenticated;
+grant insert (community_id, member_id, role, status) on public.community_members to authenticated;
 grant update (status) on public.community_members to authenticated;
-grant select, insert, delete on public.community_posts to authenticated;
+grant select, delete on public.community_posts to authenticated;
+grant insert (community_id, author_id, content) on public.community_posts to authenticated;
 grant usage, select on sequence public.community_posts_id_seq to authenticated;
 
 commit;
