@@ -51,7 +51,7 @@ Replace the placeholder with the intended account UUID. Keep moderator access li
 - Run the static checks in GitHub Actions and complete two-account live integration tests.
 - Verify reporting, blocking, moderator review, public-content removal and appeals after the database migration is applied.
 - Test member data export and administrator-reviewed account deletion requests.
-- Add spam/rate limiting, account restriction workflows and moderator operational coverage.
+- Tune database-side starter rate limits and add edge-level bot/abuse controls, account restriction workflows and moderator operational coverage.
 - Complete privacy, terms, data export/deletion and retention policies.
 - Add automated tests, monitoring, backups, accessibility checks and incident response.
 - Review performance, mobile behaviour and deployment configuration.
