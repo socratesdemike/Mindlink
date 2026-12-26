@@ -29,6 +29,7 @@
 <h2>Share with this community</h2>
 <form id="post-form"><textarea id="post-content" maxlength="3000" required placeholder="Share an idea or useful update with your community…"></textarea><div class="post-actions"><button class="button" type="submit">Publish post</button><span id="post-status" role="status"></span></div></form>
 </section>
+<section id="membership-management" class="panel" hidden><h2>Membership requests</h2><div id="membership-requests">Loading…</div></section>
 <section><h2>Community posts</h2><div id="community-posts"></div><button id="load-more" class="button" type="button" hidden>Load more posts</button></section>
 </section>
 </main>
@@ -75,6 +76,34 @@ async function loadPosts(reset=false){
   loading=false;status("Community posts could not be loaded. Check membership and try again.");more.hidden=true;more.disabled=false;
  }
 }
+async function loadMembershipRequests(){
+ const root=el("membership-requests");root.replaceChildren();
+ const {data:requests,error}=await db.from("community_members").select("member_id,joined_at").eq("community_id",communityId).eq("status","pending").order("joined_at",{ascending:true});
+ if(error){root.textContent="Membership requests could not be loaded.";return;}
+ if(!requests?.length){root.textContent="No pending membership requests.";return;}
+ const ids=requests.map(row=>row.member_id);
+ const {data:people}=await db.from("profiles").select("id,full_name,username").in("id",ids);
+ const names=new Map((people||[]).map(person=>[person.id,person.full_name||person.username||"MINDLINK member"]));
+ for(const request of requests){
+  const row=document.createElement("div");row.className="community-post";
+  const name=document.createElement("p");name.textContent=names.get(request.member_id)||"MINDLINK member";
+  const approve=document.createElement("button");approve.type="button";approve.className="button";approve.textContent="Approve";
+  approve.addEventListener("click",async()=>{
+   approve.disabled=true;
+   const {error}=await db.from("community_members").update({status:"active"}).eq("community_id",communityId).eq("member_id",request.member_id).eq("status","pending");
+   if(error){status("Could not approve this request. Check manager permissions.");approve.disabled=false;return;}
+   await loadMembershipRequests();
+  });
+  const decline=document.createElement("button");decline.type="button";decline.className="button button-quiet";decline.textContent="Decline";
+  decline.addEventListener("click",async()=>{
+   decline.disabled=true;
+   const {error}=await db.from("community_members").delete().eq("community_id",communityId).eq("member_id",request.member_id);
+   if(error){status("Could not decline this request. Check manager permissions.");decline.disabled=false;return;}
+   await loadMembershipRequests();
+  });
+  const actions=document.createElement("div");actions.className="post-actions";actions.append(approve,decline);row.append(name,actions);root.append(row);
+ }
+}
 async function removePost(id,button){
  button.disabled=true;
  try{
@@ -109,6 +138,7 @@ async function start(){
    el("member-space").hidden=true;return;
   }
   role=membership.role;el("member-space").hidden=false;status("Membership active · "+role);
+  if(role==="owner"||role==="moderator"){el("membership-management").hidden=false;await loadMembershipRequests();}
   await loadPosts(true);
  }catch(error){status("MINDLINK could not verify your membership. Check your connection and try again.");}
 }
