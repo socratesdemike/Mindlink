@@ -22,7 +22,7 @@ This inventory distinguishes code present in the repository from features that a
 
 ## Planned or not yet demonstrated as complete
 
-- Member communities and group spaces.
+- Public and private communities with join requests, manager approvals and member-only discussion spaces (database migration and live RLS verification pending).
 - Advanced knowledge/resource library and learning pathways.
 - Project collaboration workspaces and shared portfolios.
 - Notifications and notification preferences.

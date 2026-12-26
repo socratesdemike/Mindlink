@@ -165,6 +165,33 @@ with checks as (
 
   union all
   select
+    'Communities: all three tables have RLS enabled',
+    (
+      select count(*) = 3
+      from pg_class c
+      join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public'
+        and c.relname in ('communities','community_members','community_posts')
+        and c.relrowsecurity
+    ),
+    'Communities, memberships and community posts must all exist with RLS enabled.'
+
+  union all
+  select
+    'Communities: owner membership trigger exists',
+    exists (
+      select 1 from pg_trigger t
+      join pg_class c on c.oid = t.tgrelid
+      join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public'
+        and c.relname = 'communities'
+        and t.tgname = 'mindlink_add_community_owner'
+        and not t.tgisinternal
+    ),
+    'Community creation must automatically create the creator owner membership.'
+
+  union all
+  select
     'Privacy: all three private-note tables exist',
     (
       to_regclass('public.moderation_report_private_notes') is not null

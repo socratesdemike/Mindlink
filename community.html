@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>MINDLINK | Community Space</title>
+<link rel="icon" type="image/svg+xml" href="assets/mindlink-icon.svg">
+<link rel="stylesheet" href="styles.css">
+<style>
+.space{max-width:850px;margin:28px auto;padding:0 16px;text-align:left}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.panel,.community-post{border:1px solid #e2e6ec;border-radius:14px;padding:18px;margin:16px 0;background:#fff}
+.panel textarea{box-sizing:border-box;width:100%;min-height:100px;padding:12px;border:1px solid #cbd2dc;border-radius:9px;font:inherit}
+.community-post{white-space:pre-wrap;overflow-wrap:anywhere}
+.meta,.muted{opacity:.72;font-size:.9rem}.post-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#load-more[hidden]{display:none}
+</style>
+</head>
+<body>
+<main class="space">
+<div class="top"><a class="brand-logo" href="index.html" aria-label="MINDLINK home"><img src="assets/mindlink-logo.svg" alt="MINDLINK"></a><a href="communities.html">All communities</a></div>
+<p><a href="dashboard.html">My profile</a></p>
+<h1 id="community-name">Community space</h1>
+<p id="community-description" class="muted"></p>
+<p id="space-status" role="status" aria-live="polite">Checking membership…</p>
+<section id="member-space" hidden>
+<div class="post-actions"><button id="leave-community" class="button button-quiet" type="button" hidden>Leave community</button></div>
+<section class="panel">
+<h2>Share with this community</h2>
+<form id="post-form"><textarea id="post-content" maxlength="3000" required placeholder="Share an idea or useful update with your community…"></textarea><div class="post-actions"><button class="button" type="submit">Publish post</button><span id="post-status" role="status"></span></div></form>
+</section>
+<section id="membership-management" class="panel" hidden><h2>Membership requests</h2><div id="membership-requests">Loading…</div></section>
+<section><h2>Community posts</h2><div id="community-posts"></div><button id="load-more" class="button" type="button" hidden>Load more posts</button></section>
+</section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const db=window.supabase?.createClient?.("https://llblhfaohbwymyxqyazm.supabase.co","sb_publishable_AUKoHYQ3bRVszQFk5bprag_bv9Jva_w");
+const el=id=>document.getElementById(id);
+const params=new URLSearchParams(location.search),communityId=params.get("id");
+let me=null,community=null,role="member",cursor=null,hasMore=false,loading=false,version=0;
+const PAGE_SIZE=20,postsNode=el("community-posts"),more=el("load-more");
+const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function status(message){el("space-status").textContent=message;}
+async function loadPosts(reset=false){
+ if(loading&&!reset)return;
+ if(reset){cursor=null;version++;postsNode.replaceChildren();hasMore=false;}
+ const current=version;loading=true;more.disabled=true;more.hidden=!hasMore;
+ try{
+  let query=db.from("community_posts").select("id,community_id,author_id,content,created_at").eq("community_id",communityId);
+  if(cursor!==null)query=query.lt("id",cursor);
+  const {data,error}=await query.order("id",{ascending:false}).limit(PAGE_SIZE+1);
+  if(current!==version)return;
+  if(error)throw error;
+  const fetched=data||[],page=fetched.slice(0,PAGE_SIZE);hasMore=fetched.length>PAGE_SIZE;
+  if(page.length)cursor=page[page.length-1].id;
+  if(!page.length&&reset){loading=false;postsNode.textContent="No posts yet. Start the conversation.";more.hidden=true;return;}
+  const ids=[...new Set(page.map(post=>post.author_id))];
+  const {data:profiles,error:profileError}=ids.length?await db.from("profiles").select("id,full_name,username").in("id",ids):{data:[],error:null};
+  if(current!==version)return;
+  if(profileError)throw profileError;
+  const names=new Map((profiles||[]).map(person=>[person.id,person.full_name||person.username||"MINDLINK member"]));
+  for(const post of page){
+   const card=document.createElement("article");card.className="community-post";
+   const meta=document.createElement("p");meta.className="meta";meta.textContent=(names.get(post.author_id)||"MINDLINK member")+" · "+new Date(post.created_at).toLocaleString();
+   const body=document.createElement("p");body.textContent=post.content;
+   card.append(meta,body);
+   if(post.author_id===me.id||role==="owner"||role==="moderator"){
+    const remove=document.createElement("button");remove.type="button";remove.className="button";remove.textContent="Remove post";remove.addEventListener("click",()=>removePost(post.id,remove));card.append(remove);
+   }
+   postsNode.append(card);
+  }
+  loading=false;more.hidden=!hasMore;more.disabled=false;more.textContent="Load more posts";
+ }catch(error){
+  if(current!==version)return;
+  loading=false;status("Community posts could not be loaded. Check membership and try again.");more.hidden=true;more.disabled=false;
+ }
+}
+async function loadMembershipRequests(){
+ const root=el("membership-requests");root.replaceChildren();
+ const {data:requests,error}=await db.from("community_members").select("member_id,joined_at").eq("community_id",communityId).eq("status","pending").order("joined_at",{ascending:true});
+ if(error){root.textContent="Membership requests could not be loaded.";return;}
+ if(!requests?.length){root.textContent="No pending membership requests.";return;}
+ const ids=requests.map(row=>row.member_id);
+ const {data:people}=await db.from("profiles").select("id,full_name,username").in("id",ids);
+ const names=new Map((people||[]).map(person=>[person.id,person.full_name||person.username||"MINDLINK member"]));
+ for(const request of requests){
+  const row=document.createElement("div");row.className="community-post";
+  const name=document.createElement("p");name.textContent=names.get(request.member_id)||"MINDLINK member";
+  const approve=document.createElement("button");approve.type="button";approve.className="button";approve.textContent="Approve";
+  approve.addEventListener("click",async()=>{
+   approve.disabled=true;
+   const {error}=await db.from("community_members").update({status:"active"}).eq("community_id",communityId).eq("member_id",request.member_id).eq("status","pending");
+   if(error){status("Could not approve this request. Check manager permissions.");approve.disabled=false;return;}
+   await loadMembershipRequests();
+  });
+  const decline=document.createElement("button");decline.type="button";decline.className="button button-quiet";decline.textContent="Decline";
+  decline.addEventListener("click",async()=>{
+   decline.disabled=true;
+   const {error}=await db.from("community_members").delete().eq("community_id",communityId).eq("member_id",request.member_id);
+   if(error){status("Could not decline this request. Check manager permissions.");decline.disabled=false;return;}
+   await loadMembershipRequests();
+  });
+  const actions=document.createElement("div");actions.className="post-actions";actions.append(approve,decline);row.append(name,actions);root.append(row);
+ }
+}
+async function removePost(id,button){
+ button.disabled=true;
+ try{
+  const {error}=await db.from("community_posts").delete().eq("id",id);if(error)throw error;
+  await loadPosts(true);
+ }catch(error){status("Could not remove this post. Check your permissions and try again.");button.disabled=false;}
+}
+el("post-form").addEventListener("submit",async event=>{
+ event.preventDefault();const content=el("post-content").value.trim();if(!content)return;
+ const button=event.submitter;button.disabled=true;el("post-status").textContent="Publishing…";
+ try{
+  const {error}=await db.from("community_posts").insert({community_id:communityId,author_id:me.id,content});
+  if(error)throw error;
+  el("post-form").reset();el("post-status").textContent="Post published.";await loadPosts(true);
+ }catch(error){el("post-status").textContent="Could not publish your post. Check your membership and try again.";}
+ finally{button.disabled=false;}
+});
+el("leave-community").addEventListener("click",async()=>{
+ if(role==="owner"||!confirm("Leave this community? You will lose access to its posts until you join again."))return;
+ const button=el("leave-community");button.disabled=true;
+ try{
+  const {error}=await db.from("community_members").delete().eq("community_id",communityId).eq("member_id",me.id);
+  if(error)throw error;
+  el("member-space").hidden=true;status("You left this community. You can request or join again from the communities directory.");
+ }catch(error){status("Could not leave this community. Try again.");button.disabled=false;}
+});
+more.addEventListener("click",()=>loadPosts(false));
+async function start(){
+ if(!db){status("MINDLINK service unavailable. Check your connection and reload.");return;}
+ if(!communityId||! /^[0-9a-f-]{36}$/i.test(communityId)){status("This community link is invalid.");return;}
+ try{
+  const {data:session,error:sessionError}=await db.auth.getSession();if(sessionError)throw sessionError;
+  if(!session.session){location.href="auth.html";return;}me=session.session.user;
+  const {data:space,error}=await db.from("communities").select("id,name,description,visibility,status").eq("id",communityId).maybeSingle();
+  if(error||!space){status("Community not found or unavailable.");return;}
+  community=space;el("community-name").textContent=space.name;el("community-description").textContent=space.description;
+  const {data:membership,error:membershipError}=await db.from("community_members").select("role,status").eq("community_id",communityId).eq("member_id",me.id).maybeSingle();
+  if(membershipError)throw membershipError;
+  if(!membership||membership.status!=="active"){
+   status(membership?.status==="pending"?"Your request to join is awaiting approval.":"Join this community before viewing its posts.");
+   el("member-space").hidden=true;return;
+  }
+  role=membership.role;el("member-space").hidden=false;el("leave-community").hidden=role==="owner";status("Membership active · "+role);
+  if(role==="owner"||role==="moderator"){el("membership-management").hidden=false;await loadMembershipRequests();}
+  await loadPosts(true);
+ }catch(error){status("MINDLINK could not verify your membership. Check your connection and try again.");}
+}
+start();
+</script>
+</body>
+</html>

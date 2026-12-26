@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Discover and create MINDLINK communities around shared interests, knowledge and goals.">
+<title>MINDLINK | Communities</title>
+<link rel="icon" type="image/svg+xml" href="assets/mindlink-icon.svg">
+<link rel="stylesheet" href="styles.css">
+<style>
+.wrap{max-width:950px;margin:28px auto;padding:0 16px;text-align:left}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.panel,.community{border:1px solid #e2e6ec;border-radius:14px;padding:18px;margin:16px 0;background:#fff}
+.panel label{display:block;font-weight:650;margin:12px 0 6px}
+.panel input,.panel textarea,.panel select{box-sizing:border-box;width:100%;padding:11px;border:1px solid #cbd2dc;border-radius:8px;font:inherit}
+.panel textarea{min-height:90px}.community h3{margin:0 0 6px}
+.muted{opacity:.72;font-size:.9rem}.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+</style>
+</head>
+<body>
+<main class="wrap">
+<div class="top"><a class="brand-logo" href="index.html" aria-label="MINDLINK home"><img src="assets/mindlink-logo.svg" alt="MINDLINK"></a><a href="dashboard.html">My profile</a></div>
+<h1>Communities</h1>
+<p>Find your people around shared interests, learning, creativity and goals. Build a space where members can exchange ideas and work together.</p>
+<section class="panel">
+<h2>Create a community</h2>
+<form id="create-form">
+<label for="name">Community name</label><input id="name" maxlength="80" minlength="3" required>
+<label for="slug">Community address</label><input id="slug" maxlength="40" pattern="[a-z0-9][a-z0-9-]{2,39}" required placeholder="e.g. physics-learners">
+<label for="description">Description</label><textarea id="description" maxlength="1500" minlength="20" required placeholder="What brings this community together?"></textarea>
+<label for="visibility">Who can join?</label><select id="visibility"><option value="public">Public — members can join immediately</option><option value="private">Private — membership requires approval</option></select>
+<button class="button" type="submit">Create community</button><p id="create-status" role="status"></p>
+</form>
+</section>
+<section>
+<h2>Discover active communities</h2>
+<p id="list-status" class="muted" role="status" aria-live="polite">Loading communities…</p>
+<div id="community-list"></div>
+</section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const db=window.supabase?.createClient?.("https://llblhfaohbwymyxqyazm.supabase.co","sb_publishable_AUKoHYQ3bRVszQFk5bprag_bv9Jva_w");
+const el=id=>document.getElementById(id);let me=null,communities=[],memberships=new Map();
+function node(tag,cls,value){const n=document.createElement(tag);if(cls)n.className=cls;if(value!==undefined)n.textContent=value;return n;}
+function render(){
+ const root=el("community-list");root.replaceChildren();
+ if(!communities.length){el("list-status").textContent="No communities yet. Create the first one.";return;}
+ el("list-status").textContent=communities.length+" active community listing(s).";
+ for(const community of communities){
+  const card=node("article","community"),heading=node("h3","",community.name);
+  const meta=node("p","muted",(community.visibility==="private"?"Private":"Public")+" community · /"+community.slug);
+  const description=node("p","",community.description);card.append(heading,meta,description);
+  const membership=memberships.get(community.id),actions=node("div","actions");
+  if(membership?.status==="active"){
+   const link=node("a","button","Open community");link.href="community.html?id="+encodeURIComponent(community.id);actions.append(link);
+   if(membership.role==="owner"||membership.role==="moderator")actions.append(node("span","muted","Community manager"));
+  }else if(membership?.status==="pending"){
+   actions.append(node("span","muted","Membership request pending approval"));
+  }else{
+   const button=node("button","button",community.visibility==="private"?"Request to join":"Join community");
+   button.type="button";button.addEventListener("click",()=>joinCommunity(community,button));actions.append(button);
+  }
+  card.append(actions);root.append(card);
+ }
+}
+async function load(){
+ el("list-status").textContent="Loading communities…";
+ const [communityResult,membershipResult]=await Promise.all([
+  db.from("communities").select("id,name,slug,description,visibility,created_by,created_at").eq("status","active").order("created_at",{ascending:false}).limit(100),
+  db.from("community_members").select("community_id,role,status").eq("member_id",me.id)
+ ]);
+ if(communityResult.error||membershipResult.error){el("list-status").textContent="Communities are unavailable. Apply the community-spaces migration and try again.";return;}
+ communities=communityResult.data||[];
+ memberships=new Map((membershipResult.data||[]).map(row=>[row.community_id,row]));
+ render();
+}
+async function joinCommunity(community,button){
+ button.disabled=true;
+ const status=community.visibility==="public"?"active":"pending";
+ try{
+  const {error}=await db.from("community_members").insert({community_id:community.id,member_id:me.id,role:"member",status});
+  if(error)throw error;
+  memberships.set(community.id,{community_id:community.id,role:"member",status});render();
+  el("list-status").textContent=status==="active"?"You joined the community.":"Your request was sent to the community managers.";
+ }catch(error){el("list-status").textContent="Could not join or request membership. You may already have a membership request.";button.disabled=false;}
+}
+el("name").addEventListener("input",()=>{
+ const slug=el("slug");if(slug.dataset.edited==="true")return;
+ slug.value=el("name").value.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,40);
+});
+el("slug").addEventListener("input",()=>{el("slug").dataset.edited="true";});
+el("create-form").addEventListener("submit",async event=>{
+ event.preventDefault();const slug=el("slug").value.trim().toLowerCase();
+ if(!/^[a-z0-9][a-z0-9-]{2,39}$/.test(slug)){el("create-status").textContent="Use 3–40 lowercase letters, numbers or hyphens for the address.";return;}
+ const button=event.submitter;button.disabled=true;el("create-status").textContent="Creating community…";
+ try{
+  const {error}=await db.from("communities").insert({name:el("name").value.trim(),slug,description:el("description").value.trim(),visibility:el("visibility").value,created_by:me.id});
+  if(error)throw error;
+  el("create-form").reset();el("slug").dataset.edited="";el("create-status").textContent="Community created. You are its owner.";await load();
+ }catch(error){el("create-status").textContent="Could not create community. The address may already be in use, or the database migration is pending.";}
+ finally{button.disabled=false;}
+});
+(async()=>{
+ if(!db){el("list-status").textContent="MINDLINK service unavailable. Check your connection and reload.";return;}
+ try{const {data,error}=await db.auth.getSession();if(error)throw error;if(!data.session){location.href="auth.html";return;}me=data.session.user;await load();}
+ catch(error){el("list-status").textContent="MINDLINK could not verify your session. Check your connection and reload.";}
+})();
+</script>
+</body>
+</html>
