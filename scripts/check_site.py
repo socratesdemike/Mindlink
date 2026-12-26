@@ -134,10 +134,12 @@ def main():
             errors.append("Moderator authorization helper is missing")
         if "revoke all on public.moderator_roles from public, anon, authenticated" not in sql:
             errors.append("Moderator role table is not protected from client-side role changes")
-        if "revoke insert on public.content_reports from authenticated" not in sql or "grant insert (reporter_id, target_type, target_id, reported_member_id, reason, details)" not in sql:
+        if "revoke insert on public.content_reports from authenticated" not in sql or "grant insert (reporter_id, target_type, target_id, reason, details)" not in sql:
             errors.append("Report submission grants must restrict member-controlled columns")
         if "revoke insert on public.report_appeals from authenticated" not in sql:
             errors.append("Appeal submission grants must restrict member-controlled columns")
+        if "create or replace function public.can_appeal_report" not in sql or "public.can_appeal_report(report_id)" not in sql:
+            errors.append("Appeal eligibility must be checked without bypassing member report privacy")
         if "create or replace function public.set_reported_member_from_target" not in sql or "content_reports_set_target_member" not in sql:
             errors.append("Reported member identity must be derived from the referenced record")
         if "revoke insert on public.moderation_notices from authenticated" not in sql:
