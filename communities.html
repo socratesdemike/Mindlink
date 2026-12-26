@@ -46,7 +46,7 @@ const PAGE_SIZE=30,more=el("load-more");
 function node(tag,cls,value){const n=document.createElement(tag);if(cls)n.className=cls;if(value!==undefined)n.textContent=value;return n;}
 function render(){
  const root=el("community-list");root.replaceChildren();
- if(!communities.length){el("list-status").textContent="No communities yet. Create the first one.";return;}
+ if(!communities.length){el("list-status").textContent="No communities yet. Create the first one.";more.hidden=true;return;}
  el("list-status").textContent="Showing "+communities.length+" active community listing(s) loaded.";
  for(const community of communities){
   const card=node("article","community"),heading=node("h3","",community.name);
@@ -64,6 +64,7 @@ function render(){
   }
   card.append(actions);root.append(card);
  }
+ more.hidden=!hasMore;more.disabled=loading;more.textContent=loading?"Loading…":"Load more communities";
 }
 async function load(reset=false){
  if(loading&&!reset)return;
