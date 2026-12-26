@@ -44,53 +44,85 @@
 <h2>Your inbox</h2>
 <p id="inbox-status" class="message-status" role="status">Loading messages…</p>
 <div id="inbox"></div>
+<button id="load-more" class="button" type="button" hidden>Load more messages</button>
 </section>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 const db=window.supabase.createClient("https://llblhfaohbwymyxqyazm.supabase.co","sb_publishable_AUKoHYQ3bRVszQFk5bprag_bv9Jva_w");
 const inbox=document.getElementById("inbox"),inboxStatus=document.getElementById("inbox-status"),sendStatus=document.getElementById("send-status");
-let me=null;
+let me=null,cursor=null,hasMore=false,loading=false,requestVersion=0,loadedCount=0;
+const PAGE_SIZE=30,moreButton=document.getElementById("load-more");
 const safeTime=value=>{const d=new Date(value);return Number.isNaN(d.getTime())?"":d.toLocaleString();};
 function addMessage(row,personName){
  const article=document.createElement("article");article.className="message-item";
  const meta=document.createElement("div");meta.className="message-meta";
- meta.textContent=(row.sender_id===me.id?"You to ":"From ")+personName+" · "+safeTime(row.created_at);
+ const direction=row.sender_id===me.id?"You to ":"From ";
+ const receipt=row.sender_id===me.id?(row.read_at?" · Read":" · Sent"):(row.read_at?" · Read":" · New");
+ meta.textContent=direction+personName+" · "+safeTime(row.created_at)+receipt;
  const body=document.createElement("div");body.className="message-body";body.textContent=row.content;
  article.append(meta,body);inbox.appendChild(article);
 }
-async function loadInbox(){
- inboxStatus.textContent="Loading messages…";inbox.replaceChildren();
- const {data:rows,error}=await db.from("messages").select("id,sender_id,recipient_id,content,created_at").or("sender_id.eq."+me.id+",recipient_id.eq."+me.id).order("created_at",{ascending:false}).limit(100);
- if(error){inboxStatus.textContent="Messaging database setup is required. Run supabase/setup.sql in Supabase SQL Editor, then refresh. Details: "+error.message;return;}
- if(!rows?.length){inboxStatus.textContent="No messages yet. Send your first message to a member username.";return;}
- const ids=[...new Set(rows.flatMap(r=>[r.sender_id,r.recipient_id]))];
- const {data:people,error:peopleError}=await db.from("profiles").select("id,full_name,username").in("id",ids);
- if(peopleError){inboxStatus.textContent="Could not load member names: "+peopleError.message;return;}
- const names=new Map((people||[]).map(p=>[p.id,p.full_name||p.username||"MINDLINK member"]));
- rows.forEach(r=>addMessage(r,names.get(r.sender_id===me.id?r.recipient_id:r.sender_id)||"MINDLINK member"));
- inboxStatus.textContent="Showing your latest "+rows.length+" messages.";
+async function loadInbox(reset=false){
+ if(loading&&!reset)return;
+ if(reset){cursor=null;hasMore=false;loadedCount=0;requestVersion++;inbox.replaceChildren();}
+ const version=requestVersion;loading=true;moreButton.disabled=true;inboxStatus.textContent="Loading messages…";
+ try{
+  let query=db.from("messages").select("id,sender_id,recipient_id,content,created_at,read_at").or("sender_id.eq."+me.id+",recipient_id.eq."+me.id);
+  if(cursor!==null)query=query.lt("id",cursor);
+  const {data,error}=await query.order("id",{ascending:false}).limit(PAGE_SIZE+1);
+  if(version!==requestVersion)return;
+  if(error)throw error;
+  const fetched=data||[],rows=fetched.slice(0,PAGE_SIZE);hasMore=fetched.length>PAGE_SIZE;
+  if(rows.length)cursor=rows[rows.length-1].id;
+  if(!rows.length&&reset){loading=false;inboxStatus.textContent="No messages yet. Send your first message to a member username.";moreButton.hidden=true;return;}
+  if(!rows.length){loading=false;inboxStatus.textContent="You have reached the end of your inbox.";moreButton.hidden=true;return;}
+  const ids=[...new Set(rows.flatMap(row=>[row.sender_id,row.recipient_id]))];
+  const {data:people,error:peopleError}=await db.from("profiles").select("id,full_name,username").in("id",ids);
+  if(version!==requestVersion)return;
+  if(peopleError)throw peopleError;
+  const names=new Map((people||[]).map(person=>[person.id,person.full_name||person.username||"MINDLINK member"]));
+  const unreadIds=rows.filter(row=>row.recipient_id===me.id&&!row.read_at).map(row=>row.id);
+  if(unreadIds.length){
+   const now=new Date().toISOString();
+   const {error:readError}=await db.from("messages").update({read_at:now}).in("id",unreadIds).is("read_at",null);
+   if(!readError)for(const row of rows)if(unreadIds.includes(row.id))row.read_at=now;
+  }
+  for(const row of rows)addMessage(row,names.get(row.sender_id===me.id?row.recipient_id:row.sender_id)||"MINDLINK member");
+  loadedCount+=rows.length;loading=false;
+  inboxStatus.textContent="Showing "+loadedCount+" messages loaded.";
+  moreButton.hidden=!hasMore;moreButton.disabled=false;moreButton.textContent="Load more messages";
+ }catch(error){
+  if(version!==requestVersion)return;
+  loading=false;inboxStatus.textContent="Your inbox could not be loaded. Check your connection and try again.";
+  moreButton.hidden=!loadedCount;moreButton.disabled=false;
+ }
 }
 document.getElementById("send-form").addEventListener("submit",async event=>{
  event.preventDefault();
  const username=document.getElementById("recipient").value.trim().replace(/^@/,"").toLowerCase();
- const content=document.getElementById("message").value.trim();
- if(!username||!content)return;
- sendStatus.textContent="Finding member…";
- const {data:person,error:lookupError}=await db.from("profiles").select("id,username").eq("username",username).maybeSingle();
- if(lookupError){sendStatus.textContent="Could not find member: "+lookupError.message;return;}
- if(!person){sendStatus.textContent="No member found with that username.";return;}
- if(person.id===me.id){sendStatus.textContent="You cannot message yourself.";return;}
- sendStatus.textContent="Sending…";
- const {error}=await db.from("messages").insert({sender_id:me.id,recipient_id:person.id,content});
- if(error){sendStatus.textContent="Message not sent: "+error.message;return;}
- document.getElementById("message").value="";sendStatus.textContent="Message sent.";await loadInbox();
+ const content=document.getElementById("message").value.trim();if(!username||!content)return;
+ const button=event.submitter;button.disabled=true;sendStatus.textContent="Finding member…";
+ try{
+  const {data:person,error:lookupError}=await db.from("profiles").select("id,username").eq("username",username).maybeSingle();
+  if(lookupError)throw lookupError;
+  if(!person){sendStatus.textContent="No member found with that username.";return;}
+  if(person.id===me.id){sendStatus.textContent="You cannot message yourself.";return;}
+  sendStatus.textContent="Sending…";
+  const {error}=await db.from("messages").insert({sender_id:me.id,recipient_id:person.id,content});
+  if(error)throw error;
+  document.getElementById("message").value="";sendStatus.textContent="Message sent.";await loadInbox(true);
+ }catch(error){sendStatus.textContent="Message could not be sent. Check your connection and recipient details.";}
+ finally{button.disabled=false;}
 });
+moreButton.addEventListener("click",()=>loadInbox(false));
 (async()=>{
- const {data,error}=await db.auth.getSession();
- if(error||!data.session){location.href="auth.html";return;}
- me=data.session.user;await loadInbox();
-})();
-</script>
+ if(!db){inboxStatus.textContent="Messaging service unavailable. Check your connection and reload.";return;}
+ try{
+  const {data,error}=await db.auth.getSession();if(error)throw error;
+  if(!data.session){location.href="auth.html";return;}
+  me=data.session.user;await loadInbox(true);
+ }catch(error){inboxStatus.textContent="MINDLINK could not verify your session. Check your connection and reload.";}
+})();</script>
 </body>
 </html>
