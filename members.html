@@ -37,6 +37,7 @@ function render(){
  moreButton.hidden=!hasMore;moreButton.disabled=loading;moreButton.textContent=loading?"Loading…":"Load more members";
 }
 async function loadConnections(version){
+ if(version!==requestVersion)return;
  const ids=profiles.map(p=>p.id);if(!ids.length){requests=[];return;}
  const [outgoing,incoming]=await Promise.all([
   db.from("connection_requests").select("id,requester_id,recipient_id,status").eq("requester_id",me.id).in("recipient_id",ids),
@@ -71,7 +72,7 @@ list.addEventListener("click",async e=>{
  else if(b.dataset.accept)result=await db.from("connection_requests").update({status:"accepted"}).eq("id",Number(b.dataset.accept)).eq("recipient_id",me.id);
  else if(b.dataset.decline)result=await db.from("connection_requests").update({status:"declined"}).eq("id",Number(b.dataset.decline)).eq("recipient_id",me.id);
  if(result?.error){statusNode.textContent="Action failed: "+result.error.message;b.disabled=false;return;}
- try{await loadConnections();render();}catch(error){statusNode.textContent="Connection updated, but the directory could not refresh: "+error.message;b.disabled=false;}
+ try{await loadConnections(requestVersion);render();}catch(error){statusNode.textContent="Connection updated, but the directory could not refresh: "+error.message;b.disabled=false;}
 });
 moreButton.addEventListener("click",()=>loadPage(false));
 search.addEventListener("input",()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>loadPage(true),250);});
