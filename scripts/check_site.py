@@ -79,11 +79,14 @@ def main():
             "recipients can mark messages as read",
             "members can view their own connection requests",
             "recipients can respond to requests",
+            "requesters can retry declined requests",
         ):
             if required_policy not in sql:
                 errors.append(f"Missing expected database policy: {required_policy}")
         if "revoke all on public.messages from anon" not in sql:
             errors.append("Anonymous access is not explicitly revoked from private messages")
+        if "profiles_username_format" not in sql or "profiles_avatar_https" not in sql:
+            errors.append("Profile username and HTTPS avatar constraints are missing")
         if "grant update (read_at) on public.messages to authenticated" not in sql:
             errors.append("Message updates are not restricted to the read_at column")
         if "on public.messages for select to authenticated using (true)" in sql:
