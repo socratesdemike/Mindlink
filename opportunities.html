@@ -22,19 +22,21 @@
 <button class="button" type="submit">Publish opportunity</button><p id="form-status" class="status" role="status"></p>
 </form></section>
 <section><div class="filters"><h2>Explore</h2><select id="filter"><option value="">All categories</option><option value="job">Jobs</option><option value="scholarship">Scholarships</option><option value="project">Projects</option><option value="collaboration">Collaboration</option><option value="learning">Learning</option><option value="other">Other</option></select></div>
-<p id="list-status" class="muted" role="status">Loading opportunities…</p><div id="opportunities" aria-live="polite"></div></section>
+<p id="list-status" class="muted" role="status" aria-live="polite">Loading opportunities…</p><div id="opportunities" aria-live="polite"></div><button id="load-more" class="button" type="button" hidden>Load more opportunities</button></section>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script>
 const db=window.supabase.createClient("https://llblhfaohbwymyxqyazm.supabase.co","sb_publishable_AUKoHYQ3bRVszQFk5bprag_bv9Jva_w");
 const form=document.getElementById("opportunity-form"),formStatus=document.getElementById("form-status"),listStatus=document.getElementById("list-status"),list=document.getElementById("opportunities"),filter=document.getElementById("filter");
-let me=null,items=[];
+let me=null,items=[],cursor=null,hasMore=false,loading=false,requestVersion=0;
+const PAGE_SIZE=30;
 const label=v=>({job:"Job",scholarship:"Scholarship",project:"Project",collaboration:"Collaboration",learning:"Learning",other:"Other"}[v]||"Opportunity");
 function el(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;}
+const moreButton=document.getElementById("load-more");
 function render(){
- list.replaceChildren();const visible=items.filter(x=>!filter.value||x.category===filter.value);
- if(!visible.length){listStatus.textContent="No opportunities in this category yet. Share the first useful one.";return;}
- listStatus.textContent="Showing "+visible.length+" opportunity/ies.";
- for(const item of visible){
+ list.replaceChildren();
+ if(!items.length&&!loading)listStatus.textContent="No opportunities in this category yet. Share the first useful one.";
+ else listStatus.textContent="Showing "+items.length+" opportunity/ies loaded.";
+ for(const item of items){
   const card=el("article","opportunity"),heading=el("h3","",item.title),meta=el("p","muted",label(item.category)+" · "+item.location+" · "+new Date(item.created_at).toLocaleDateString());
   const desc=el("p","",item.description);card.append(heading,meta,desc);
   if(item.deadline)card.append(el("p","muted","Deadline: "+item.deadline));
@@ -42,22 +44,56 @@ function render(){
   if(item.owner_id===me.id){const close=el("button","button","Close opportunity");close.type="button";close.addEventListener("click",()=>closeOpportunity(item.id,close));card.append(close);}
   list.append(card);
  }
+ moreButton.hidden=!hasMore;moreButton.disabled=loading;moreButton.textContent=loading?"Loading…":"Load more opportunities";
 }
-async function load(){
- listStatus.textContent="Loading opportunities…";
- const {data,error}=await db.from("opportunities").select("id,owner_id,title,description,category,location,deadline,apply_url,created_at,status").eq("status","open").order("created_at",{ascending:false}).limit(100);
- if(error){listStatus.textContent="Opportunity database setup is required. Apply supabase/setup.sql and refresh. "+error.message;return;}
- items=data||[];render();
+async function loadPage(reset=false){
+ if(loading&&!reset)return;
+ if(reset){cursor=null;items=[];hasMore=false;requestVersion++;}
+ const version=requestVersion;loading=true;render();
+ try{
+  let query=db.from("opportunities").select("id,owner_id,title,description,category,location,deadline,apply_url,created_at,status").eq("status","open");
+  if(filter.value)query=query.eq("category",filter.value);
+  if(cursor!==null)query=query.lt("id",cursor);
+  const {data,error}=await query.order("id",{ascending:false}).limit(PAGE_SIZE+1);
+  if(version!==requestVersion)return;
+  if(error)throw error;
+  const fetched=data||[],page=fetched.slice(0,PAGE_SIZE);
+  hasMore=fetched.length>PAGE_SIZE;
+  if(page.length)cursor=page[page.length-1].id;
+  items=reset?page:items.concat(page);
+  loading=false;render();
+ }catch(error){
+  if(version!==requestVersion)return;
+  loading=false;listStatus.textContent="Opportunities could not be loaded. Check your connection and try again.";
+  moreButton.hidden=!items.length;moreButton.disabled=false;
+ }
 }
-async function closeOpportunity(id,button){button.disabled=true;const {error}=await db.from("opportunities").update({status:"closed"}).eq("id",id).eq("owner_id",me.id);if(error){listStatus.textContent="Could not close opportunity: "+error.message;button.disabled=false;return;}items=items.filter(x=>x.id!==id);render();}
+async function closeOpportunity(id,button){
+ button.disabled=true;
+ try{
+  const {error}=await db.from("opportunities").update({status:"closed"}).eq("id",id).eq("owner_id",me.id);
+  if(error)throw error;
+  items=items.filter(x=>x.id!==id);render();listStatus.textContent="Opportunity closed.";
+ }catch(error){listStatus.textContent="Could not close opportunity. Check your connection and try again.";button.disabled=false;}
+}
 form.addEventListener("submit",async event=>{
  event.preventDefault();const url=document.getElementById("apply-url").value.trim();
  if(url&&!/^https:\/\//i.test(url)){formStatus.textContent="Application links must use HTTPS.";return;}
  const record={owner_id:me.id,title:document.getElementById("title").value.trim(),category:document.getElementById("category").value,description:document.getElementById("description").value.trim(),location:document.getElementById("location").value.trim(),deadline:document.getElementById("deadline").value||null,apply_url:url||null};
- formStatus.textContent="Publishing…";const {error}=await db.from("opportunities").insert(record);
- if(error){formStatus.textContent="Could not publish: "+error.message;return;}
- form.reset();document.getElementById("location").value="Remote";formStatus.textContent="Opportunity published.";await load();
+ const submit=form.querySelector('button[type="submit"]');submit.disabled=true;formStatus.textContent="Publishing…";
+ try{
+  const {error}=await db.from("opportunities").insert(record);if(error)throw error;
+  form.reset();document.getElementById("location").value="Remote";formStatus.textContent="Opportunity published.";
+  filter.value="";await loadPage(true);
+ }catch(error){formStatus.textContent="Could not publish the opportunity. Check the details and try again.";}
+ finally{submit.disabled=false;}
 });
-filter.addEventListener("change",render);
-(async()=>{const {data,error}=await db.auth.getSession();if(error||!data.session){location.href="auth.html";return;}me=data.session.user;await load();})();
-</script></body></html>
+filter.addEventListener("change",()=>loadPage(true));
+moreButton.addEventListener("click",()=>loadPage(false));
+(async()=>{
+ try{
+  const {data,error}=await db.auth.getSession();if(error)throw error;
+  if(!data.session){location.href="auth.html";return;}
+  me=data.session.user;await loadPage(true);
+ }catch(error){listStatus.textContent="MINDLINK could not verify your session. Check your connection and reload.";}
+})();</script></body></html>
