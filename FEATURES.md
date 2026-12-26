@@ -14,6 +14,7 @@ This inventory distinguishes code present in the repository from features that a
 - Searchable member knowledge library for articles, courses, videos, documents, tools and research (database migration and live workflow verification pending).
 - Opportunities board for jobs, scholarships, projects, learning and collaboration.
 - Member blocking and reporting foundations.
+- Database-side starter rate limits for high-volume member actions (migration and threshold testing pending).
 - Moderator workspace, appeals and moderation notices.
 - Privacy centre with data-export and account-deletion-request interfaces.
 - Public product overview and responsive MINDLINK interface preview.
