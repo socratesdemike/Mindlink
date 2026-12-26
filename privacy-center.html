@@ -41,11 +41,16 @@
 const db=window.supabase?.createClient?.("https://llblhfaohbwymyxqyazm.supabase.co","sb_publishable_AUKoHYQ3bRVszQFk5bprag_bv9Jva_w");
 const el=id=>document.getElementById(id);let user=null;
 async function read(table,columns,filter){
- let query=db.from(table).select(columns);
- query=filter(query);
- const {data,error}=await query;
- if(error)throw new Error(table+": "+error.message);
- return data||[];
+ const rows=[];let offset=0;
+ while(true){
+  let query=filter(db.from(table).select(columns));
+  const {data,error}=await query.range(offset,offset+999);
+  if(error)throw new Error(table+": "+error.message);
+  const page=data||[];rows.push(...page);
+  if(page.length<1000)break;
+  offset+=page.length;
+ }
+ return rows;
 }
 async function loadDeletionHistory(){
  const root=el("deletion-history");root.replaceChildren();
@@ -69,7 +74,8 @@ el("export-data").addEventListener("click",async()=>{
    ["blocks","member_blocks","id,blocker_id,blocked_id,created_at",q=>q.eq("blocker_id",id)],
    ["reports","content_reports","id,reporter_id,target_type,target_id,reported_member_id,reason,details,status,created_at,reviewed_at",q=>q.eq("reporter_id",id)],
    ["appeals","report_appeals","id,report_id,appellant_id,appeal_text,status,created_at,reviewed_at",q=>q.eq("appellant_id",id)],
-   ["moderation_notices","moderation_notices","id,report_id,member_id,notice_text,created_at",q=>q.eq("member_id",id)]
+   ["moderation_notices","moderation_notices","id,report_id,member_id,notice_text,created_at",q=>q.eq("member_id",id)],
+   ["deletion_requests","account_deletion_requests","id,user_id,reason,status,created_at,reviewed_at",q=>q.eq("user_id",id)]
   ];
   const entries=await Promise.all(filters.map(async ([key,table,columns,filter])=>[key,await read(table,columns,filter)]));
   const payload={service:"MINDLINK",exported_at:new Date().toISOString(),account_id:id,data:Object.fromEntries(entries)};
