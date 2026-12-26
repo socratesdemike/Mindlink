@@ -1,21 +1,40 @@
 -- MINDLINK member-directory search indexes
--- Apply once in the Supabase SQL Editor after confirming the target project.
--- Idempotent: safe to re-run. These indexes accelerate the directory's
--- case-insensitive substring search and stable alphabetical ordering.
+-- Apply in the confirmed MINDLINK Supabase project.
+-- Idempotent: safe to re-run. These indexes accelerate case-insensitive
+-- substring searches on profile names, usernames and bios.
 
 create schema if not exists extensions;
 create extension if not exists pg_trgm with schema extensions;
 
-create index if not exists profiles_full_name_id_idx
-  on public.profiles (full_name asc, id asc);
+-- pg_trgm may already be installed in a different schema. Resolve its actual
+-- extension schema instead of assuming it lives in "extensions".
+do $$
+declare
+  trigram_schema text;
+begin
+  select n.nspname
+    into trigram_schema
+  from pg_extension e
+  join pg_namespace n on n.oid = e.extnamespace
+  where e.extname = 'pg_trgm';
 
-create index if not exists profiles_full_name_trgm_idx
-  on public.profiles using gin (full_name extensions.gin_trgm_ops);
+  if trigram_schema is null then
+    raise exception 'pg_trgm extension is not installed';
+  end if;
 
-create index if not exists profiles_username_trgm_idx
-  on public.profiles using gin (username extensions.gin_trgm_ops);
-
-create index if not exists profiles_bio_trgm_idx
-  on public.profiles using gin (bio extensions.gin_trgm_ops);
+  execute format(
+    'create index if not exists profiles_full_name_trgm_idx on public.profiles using gin (full_name %I.gin_trgm_ops)',
+    trigram_schema
+  );
+  execute format(
+    'create index if not exists profiles_username_trgm_idx on public.profiles using gin (username %I.gin_trgm_ops)',
+    trigram_schema
+  );
+  execute format(
+    'create index if not exists profiles_bio_trgm_idx on public.profiles using gin (bio %I.gin_trgm_ops)',
+    trigram_schema
+  );
+end
+$$;
 
 analyze public.profiles;
