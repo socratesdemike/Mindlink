@@ -20,7 +20,7 @@ The repository contains a static HTML/CSS/JavaScript web app with Supabase authe
 
 ## Important status note
 
-This is an early-stage prototype, not a finished production social network. The application database setup script has not yet been confirmed as executed in the Supabase project. Features must be tested with separate accounts, and security, moderation, privacy and operational controls must be reviewed before a public launch.
+This is an early-stage prototype, not a finished production social network. The application database setup script is present in `supabase/setup.sql`; execution against the production Supabase project and live integration tests still require confirmation. Features must be tested with separate accounts, and security, moderation, privacy and operational controls must be reviewed before a public launch.
 
 ## Database setup
 
@@ -48,4 +48,4 @@ The product principles, security baseline, launch quality gates and staged 20-ye
 
 ## Development branch
 
-The current completion work is being prepared on `mindlink/completion-pass` so the existing default branch remains protected until review and validation are complete.
+The latest reviewed foundation release has been merged into the default `main` branch. GitHub Actions static site checks passed for that release. This confirms repository checks only; it does not by itself prove that GitHub Pages has finished publishing or that Supabase-backed features work end to end.
