@@ -662,25 +662,31 @@ on public.account_deletion_requests(user_id) where status = 'pending';
 create table if not exists public.moderation_report_private_notes (
   report_id bigint primary key references public.content_reports(id) on delete cascade,
   notes text not null default '' check (char_length(notes) <= 2000),
-  updated_by uuid not null references auth.users(id) on delete restrict,
+  updated_by uuid references auth.users(id) on delete restrict,
   updated_at timestamptz not null default now()
 );
 create table if not exists public.moderation_appeal_private_notes (
   appeal_id bigint primary key references public.report_appeals(id) on delete cascade,
   notes text not null default '' check (char_length(notes) <= 2000),
-  updated_by uuid not null references auth.users(id) on delete restrict,
+  updated_by uuid references auth.users(id) on delete restrict,
   updated_at timestamptz not null default now()
 );
 create table if not exists public.account_deletion_private_notes (
   request_id bigint primary key references public.account_deletion_requests(id) on delete cascade,
   notes text not null default '' check (char_length(notes) <= 2000),
-  updated_by uuid not null references auth.users(id) on delete restrict,
+  updated_by uuid references auth.users(id) on delete restrict,
   updated_at timestamptz not null default now()
 );
 
 alter table public.moderation_report_private_notes enable row level security;
 alter table public.moderation_appeal_private_notes enable row level security;
 alter table public.account_deletion_private_notes enable row level security;
+
+-- Historical notes may have no verifiable staff author. Preserve them without
+-- attributing them to the reporting/appellant/member account.
+alter table public.moderation_report_private_notes alter column updated_by drop not null;
+alter table public.moderation_appeal_private_notes alter column updated_by drop not null;
+alter table public.account_deletion_private_notes alter column updated_by drop not null;
 
 drop policy if exists "Staff can manage private report notes" on public.moderation_report_private_notes;
 create policy "Staff can manage private report notes" on public.moderation_report_private_notes
@@ -704,17 +710,17 @@ grant select, insert, update on public.account_deletion_private_notes to authent
 
 -- Preserve existing staff notes during migration before removing their API visibility.
 insert into public.moderation_report_private_notes(report_id,notes,updated_by)
-select r.id,r.moderator_notes,coalesce(r.reviewed_by,r.reporter_id)
+select r.id,r.moderator_notes,r.reviewed_by
 from public.content_reports r
 where r.moderator_notes <> ''
 on conflict (report_id) do nothing;
 insert into public.moderation_appeal_private_notes(appeal_id,notes,updated_by)
-select a.id,a.moderator_notes,coalesce(a.reviewed_by,a.appellant_id)
+select a.id,a.moderator_notes,a.reviewed_by
 from public.report_appeals a
 where a.moderator_notes <> ''
 on conflict (appeal_id) do nothing;
 insert into public.account_deletion_private_notes(request_id,notes,updated_by)
-select d.id,d.admin_notes,coalesce(d.reviewed_by,d.user_id)
+select d.id,d.admin_notes,d.reviewed_by
 from public.account_deletion_requests d
 where d.admin_notes <> ''
 on conflict (request_id) do nothing;
@@ -794,21 +800,7 @@ using ((status = 'open' or auth.uid() = owner_id)
   and (auth.uid() = owner_id or not public.is_blocked_pair(auth.uid(), owner_id)));
 
 
--- Keep blocks effective for message-read updates and opportunity discovery too.
-drop policy if exists "Recipients can mark messages as read" on public.messages;
-create policy "Recipients can mark messages as read" on public.messages
-for update to authenticated
-using (auth.uid() = recipient_id
-  and not public.is_blocked_pair(sender_id, recipient_id))
-with check (auth.uid() = recipient_id
-  and not public.is_blocked_pair(sender_id, recipient_id));
-
-drop policy if exists "Members can view open opportunities and their own" on public.opportunities;
-create policy "Members can view open opportunities and their own" on public.opportunities
-for select to authenticated
-using ((status = 'open' or auth.uid() = owner_id)
-  and (auth.uid() = owner_id or not public.is_blocked_pair(auth.uid(), owner_id)));
-
+-- Message-read and opportunity-discovery block policies are defined above.
 
 -- Prevent the block-check helper from becoming an oracle for other members' block graph.
 create or replace function public.is_blocked_pair(first_member uuid, second_member uuid)
