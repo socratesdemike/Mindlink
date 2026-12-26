@@ -40,28 +40,39 @@ const url = "https://llblhfaohbwymyxqyazm.supabase.co";
 const key = "sb_publishable_AUKoHYQ3bRVszQFk5bprag_bv9Jva_w";
 const status = document.getElementById("dashboard-status");
 const profileStatus = document.getElementById("profile-status");
-const db = window.supabase.createClient(url, key);
+const sdkMissing = !window.supabase?.createClient;
+const db = sdkMissing ? null : window.supabase.createClient(url, key);
 let currentUser;
 async function loadProfile(){
-  const {data:sessionData,error:sessionError}=await db.auth.getSession();
-  if(sessionError || !sessionData.session){location.href="auth.html";return;}
-  currentUser=sessionData.session.user;
-  document.getElementById("profile-name").textContent=currentUser.user_metadata?.full_name || "Member";
-  document.getElementById("profile-email").textContent=currentUser.email || "";
-  document.getElementById("full-name").value=currentUser.user_metadata?.full_name || "";
-  const {data,error}=await db.from("profiles").select("full_name,username,bio,avatar_url").eq("id",currentUser.id).maybeSingle();
-  if(error){status.textContent="Could not load profile: "+error.message;return;}
-  if(data){
-    document.getElementById("full-name").value=data.full_name || "";
-    document.getElementById("username").value=data.username || "";
-    document.getElementById("bio").value=data.bio || "";
-    document.getElementById("avatar-url").value=data.avatar_url || "";
+  if (!db) {
+    status.textContent = "MINDLINK sign-in service is unavailable. Check your connection and reload this page.";
+    return;
   }
-  document.getElementById("account-details").hidden=false;
-  status.textContent="Signed in successfully. Complete your profile below.";
+  try {
+    const {data:sessionData,error:sessionError}=await db.auth.getSession();
+    if(sessionError) throw sessionError;
+    if(!sessionData?.session){location.href="auth.html";return;}
+    currentUser=sessionData.session.user;
+    document.getElementById("profile-name").textContent=currentUser.user_metadata?.full_name || "Member";
+    document.getElementById("profile-email").textContent=currentUser.email || "";
+    document.getElementById("full-name").value=currentUser.user_metadata?.full_name || "";
+    const {data,error}=await db.from("profiles").select("full_name,username,bio,avatar_url").eq("id",currentUser.id).maybeSingle();
+    if(error) throw error;
+    if(data){
+      document.getElementById("full-name").value=data.full_name || "";
+      document.getElementById("username").value=data.username || "";
+      document.getElementById("bio").value=data.bio || "";
+      document.getElementById("avatar-url").value=data.avatar_url || "";
+    }
+    document.getElementById("account-details").hidden=false;
+    status.textContent="Signed in successfully. Complete your profile below.";
+  } catch(error) {
+    status.textContent="Could not load your account. Please reload and try again.";
+  }
 }
 document.getElementById("profile-form").addEventListener("submit",async(event)=>{
   event.preventDefault();
+  if (!db || !currentUser) return;
   profileStatus.textContent="Saving…";
   const usernameInput=document.getElementById("username").value.trim().toLowerCase();
   const avatarInput=document.getElementById("avatar-url").value.trim();
@@ -75,13 +86,24 @@ document.getElementById("profile-form").addEventListener("submit",async(event)=>
     avatar_url:avatarInput || null,
     updated_at:new Date().toISOString()
   };
-  const {error}=await db.from("profiles").upsert(profile,{onConflict:"id"});
-  profileStatus.textContent=error ? "Could not save: "+error.message : "Your profile has been saved.";
-  if(!error) document.getElementById("profile-name").textContent=profile.full_name;
+  try {
+    const {error}=await db.from("profiles").upsert(profile,{onConflict:"id"});
+    if(error) throw error;
+    profileStatus.textContent="Your profile has been saved.";
+    document.getElementById("profile-name").textContent=profile.full_name;
+  } catch(error) {
+    profileStatus.textContent="Could not save your profile. Check the details and try again.";
+  }
 });
 document.getElementById("sign-out").addEventListener("click",async()=>{
-  const {error}=await db.auth.signOut();
-  if(error) status.textContent=error.message; else location.href="auth.html";
+  if (!db) return;
+  try {
+    const {error}=await db.auth.signOut();
+    if(error) throw error;
+    location.href="auth.html";
+  } catch(error) {
+    status.textContent="Sign-out failed. Please try again.";
+  }
 });
 loadProfile();
 </script>
