@@ -652,3 +652,6 @@ grant select on public.account_deletion_requests to authenticated;
 grant insert (user_id, reason) on public.account_deletion_requests to authenticated;
 grant update (status, admin_notes, reviewed_by, reviewed_at) on public.account_deletion_requests to authenticated;
 grant usage, select on sequence public.account_deletion_requests_id_seq to authenticated;
+
+create unique index if not exists account_deletion_one_pending_idx
+on public.account_deletion_requests(user_id) where status = 'pending';
