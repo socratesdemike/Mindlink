@@ -90,7 +90,7 @@ def main():
         errors.append("Missing Supabase setup script: supabase/setup.sql")
     else:
         sql = sql_path.read_text(encoding="utf-8").lower()
-        for table in ("profiles", "posts", "post_likes", "post_comments", "connection_requests", "messages", "opportunities", "member_blocks", "content_reports", "moderator_roles", "report_appeals", "moderation_actions"):
+        for table in ("profiles", "posts", "post_likes", "post_comments", "connection_requests", "messages", "opportunities", "member_blocks", "content_reports", "moderator_roles", "report_appeals", "moderation_actions", "moderation_notices"):
             if f"create table if not exists public.{table}" not in sql:
                 errors.append(f"Supabase setup is missing table definition: {table}")
             if f"alter table public.{table} enable row level security" not in sql:
@@ -112,7 +112,7 @@ def main():
             "members can submit reports as themselves", "members can view their own reports",
             "moderators can update reports", "members can appeal reports against themselves",
             "members and moderators can view appeals", "moderators can review appeals",
-            "moderators can record moderation actions",
+            "moderators can record moderation actions", "moderators can send moderation notices",
         ):
             if required_policy not in sql:
                 errors.append(f"Missing expected database policy: {required_policy}")
@@ -138,6 +138,10 @@ def main():
             errors.append("Report submission grants must restrict member-controlled columns")
         if "revoke insert on public.report_appeals from authenticated" not in sql:
             errors.append("Appeal submission grants must restrict member-controlled columns")
+        if "create or replace function public.set_reported_member_from_target" not in sql or "content_reports_set_target_member" not in sql:
+            errors.append("Reported member identity must be derived from the referenced record")
+        if "revoke insert on public.moderation_notices from authenticated" not in sql:
+            errors.append("Moderation notice writes must be restricted to approved fields")
         if "create or replace function public.is_blocked_pair" not in sql:
             errors.append("Block-pair security helper is missing")
         if "on public.messages for select to authenticated using (true)" in sql:
