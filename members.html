@@ -67,15 +67,38 @@ async function loadPage(reset=false){
  loading=false;render();
 }
 list.addEventListener("click",async e=>{
- const b=e.target.closest("button");if(!b||b.disabled)return;b.disabled=true;let result;
- if(b.dataset.connect)result=await db.from("connection_requests").insert({requester_id:me.id,recipient_id:b.dataset.connect});
- else if(b.dataset.retry)result=await db.from("connection_requests").update({status:"pending"}).eq("id",Number(b.dataset.retry)).eq("requester_id",me.id).eq("status","declined");
- else if(b.dataset.accept)result=await db.from("connection_requests").update({status:"accepted"}).eq("id",Number(b.dataset.accept)).eq("recipient_id",me.id);
- else if(b.dataset.decline)result=await db.from("connection_requests").update({status:"declined"}).eq("id",Number(b.dataset.decline)).eq("recipient_id",me.id);
- if(result?.error){statusNode.textContent="Action failed: "+result.error.message;b.disabled=false;return;}
- try{await loadConnections(requestVersion);render();}catch(error){statusNode.textContent="Connection updated, but the directory could not refresh: "+error.message;b.disabled=false;}
+ const b=e.target.closest("button");if(!b||b.disabled)return;
+ const action=b.dataset.connect?"connect":b.dataset.retry?"retry":b.dataset.accept?"accept":b.dataset.decline?"decline":null;
+ if(!action)return;
+ b.disabled=true;
+ statusNode.textContent="Updating connection…";
+ try{
+  let result;
+  if(action==="connect")result=await db.from("connection_requests").insert({requester_id:me.id,recipient_id:b.dataset.connect});
+  else if(action==="retry")result=await db.from("connection_requests").update({status:"pending"}).eq("id",Number(b.dataset.retry)).eq("requester_id",me.id).eq("status","declined");
+  else if(action==="accept")result=await db.from("connection_requests").update({status:"accepted"}).eq("id",Number(b.dataset.accept)).eq("recipient_id",me.id);
+  else if(action==="decline")result=await db.from("connection_requests").update({status:"declined"}).eq("id",Number(b.dataset.decline)).eq("recipient_id",me.id);
+  if(result?.error)throw result.error;
+  await loadConnections(requestVersion);
+  render();
+  statusNode.textContent="Connection updated.";
+ }catch(error){
+  statusNode.textContent="Connection action could not be completed: "+(error?.message||"Check your connection and try again.");
+  b.disabled=false;
+ }
 });
 moreButton.addEventListener("click",()=>loadPage(false));
 search.addEventListener("input",()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>loadPage(true),250);});
-(async()=>{const {data,error}=await db.auth.getSession();if(error||!data.session){location.href="auth.html";return;}me=data.session.user;await loadPage(true);})();
+(async()=>{
+ try{
+  const {data,error}=await db.auth.getSession();
+  if(error)throw error;
+  if(!data.session){location.href="auth.html";return;}
+  me=data.session.user;
+  await loadPage(true);
+ }catch(error){
+  statusNode.textContent="MINDLINK could not verify your session or load the directory. Check your connection and reload.";
+  moreButton.hidden=true;
+ }
+})();
 </script></body></html>
