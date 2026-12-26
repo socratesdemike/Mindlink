@@ -60,6 +60,35 @@ def main():
         if "service_role" in content or "secret_key" in content:
             errors.append(f"{source.name}: possible privileged secret reference; inspect before release")
 
+
+    # Static database guardrails: the live Supabase project still needs a separate
+    # authorised migration and two-account integration test.
+    sql_path = ROOT / "supabase" / "setup.sql"
+    if not sql_path.is_file():
+        errors.append("Missing Supabase setup script: supabase/setup.sql")
+    else:
+        sql = sql_path.read_text(encoding="utf-8").lower()
+        for table in ("profiles", "posts", "post_likes", "post_comments", "connection_requests", "messages"):
+            if f"create table if not exists public.{table}" not in sql:
+                errors.append(f"Supabase setup is missing table definition: {table}")
+            if f"alter table public.{table} enable row level security" not in sql:
+                errors.append(f"Row Level Security is not explicitly enabled for: {table}")
+        for required_policy in (
+            "participants can read their messages",
+            "members can send messages as themselves",
+            "recipients can mark messages as read",
+            "members can view their own connection requests",
+            "recipients can respond to requests",
+        ):
+            if required_policy not in sql:
+                errors.append(f"Missing expected database policy: {required_policy}")
+        if "revoke all on public.messages from anon" not in sql:
+            errors.append("Anonymous access is not explicitly revoked from private messages")
+        if "grant update (read_at) on public.messages to authenticated" not in sql:
+            errors.append("Message updates are not restricted to the read_at column")
+        if "on public.messages for select to authenticated using (true)" in sql:
+            errors.append("Private messages must not have a broad authenticated SELECT policy")
+
     if errors:
         print("MINDLINK quality checks FAILED:")
         for error in errors:
