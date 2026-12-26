@@ -204,6 +204,22 @@ with checks as (
 
   union all
   select
+    'Abuse controls: private rate-event ledger is protected',
+    (
+      exists (
+        select 1 from pg_class c
+        join pg_namespace n on n.oid = c.relnamespace
+        where n.nspname = 'public'
+          and c.relname = 'mindlink_rate_limit_events'
+          and c.relrowsecurity
+      )
+      and not has_table_privilege('authenticated','public.mindlink_rate_limit_events','SELECT')
+      and not has_table_privilege('anon','public.mindlink_rate_limit_events','SELECT')
+    ),
+    'Rate-limit event history must have RLS enabled and no direct API-role SELECT grants.'
+
+  union all
+  select
     'Abuse controls: all eight rate-limit triggers exist',
     (
       select count(*) = 8
