@@ -5,7 +5,7 @@ This inventory distinguishes code present in the repository from features that a
 ## Implemented in the current web prototype
 
 - Email registration, sign-in, sign-out and password recovery flows.
-- Member profiles and profile editing.
+- Member profiles with editable skills summaries and HTTPS portfolio links.
 - Member directory with server-side search and progressive UUID keyset pagination.
 - Community feed with posts, likes and comments.
 - Connection requests and response flows.

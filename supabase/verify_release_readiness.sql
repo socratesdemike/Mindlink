@@ -20,6 +20,18 @@ with checks as (
 
   union all
   select
+    'Profiles: skills and portfolio columns exist',
+    (
+      select count(*) = 2
+      from information_schema.columns
+      where table_schema = 'public'
+        and table_name = 'profiles'
+        and column_name in ('skills','portfolio_url')
+    ),
+    'Member profiles must include the skills summary and portfolio URL fields.'
+
+  union all
+  select
     'Search: pg_trgm extension installed',
     exists (select 1 from pg_extension where extname = 'pg_trgm'),
     'The pg_trgm extension must be installed.'

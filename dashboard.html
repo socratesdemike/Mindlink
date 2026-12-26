@@ -20,6 +20,8 @@
 <label for="full-name">Full name</label><input id="full-name" maxlength="100" required>
 <label for="username">Username</label><input id="username" maxlength="30" placeholder="e.g. michael_otieno">
 <label for="bio">About you</label><textarea id="bio" maxlength="500" placeholder="Share your interests, knowledge and talents."></textarea>
+<label for="skills">Skills (comma-separated)</label><input id="skills" maxlength="500" placeholder="e.g. physics, research, web development">
+<label for="portfolio-url">Portfolio or project link (HTTPS only)</label><input id="portfolio-url" type="url" placeholder="https://…">
 <label for="avatar-url">Profile photo URL (optional)</label><input id="avatar-url" type="url" placeholder="https://…">
 <p class="hint">You can add a photo link later. Do not enter your password here.</p>
 <button class="button" type="submit">Save profile</button>
@@ -61,12 +63,14 @@ async function loadProfile(){
     document.getElementById("profile-name").textContent=currentUser.user_metadata?.full_name || "Member";
     document.getElementById("profile-email").textContent=currentUser.email || "";
     document.getElementById("full-name").value=currentUser.user_metadata?.full_name || "";
-    const {data,error}=await db.from("profiles").select("full_name,username,bio,avatar_url").eq("id",currentUser.id).maybeSingle();
+    const {data,error}=await db.from("profiles").select("full_name,username,bio,skills,portfolio_url,avatar_url").eq("id",currentUser.id).maybeSingle();
     if(error) throw error;
     if(data){
       document.getElementById("full-name").value=data.full_name || "";
       document.getElementById("username").value=data.username || "";
       document.getElementById("bio").value=data.bio || "";
+      document.getElementById("skills").value=data.skills || "";
+      document.getElementById("portfolio-url").value=data.portfolio_url || "";
       document.getElementById("avatar-url").value=data.avatar_url || "";
     }
     document.getElementById("account-details").hidden=false;
@@ -81,13 +85,17 @@ document.getElementById("profile-form").addEventListener("submit",async(event)=>
   profileStatus.textContent="Saving…";
   const usernameInput=document.getElementById("username").value.trim().toLowerCase();
   const avatarInput=document.getElementById("avatar-url").value.trim();
+  const portfolioInput=document.getElementById("portfolio-url").value.trim();
   if(usernameInput && !/^[a-z0-9_]{3,30}$/.test(usernameInput)){profileStatus.textContent="Username must be 3–30 characters using lowercase letters, numbers or underscores.";return;}
   if(avatarInput && !/^https:\/\//i.test(avatarInput)){profileStatus.textContent="Profile photo links must use HTTPS.";return;}
+  if(portfolioInput && !/^https:\/\//i.test(portfolioInput)){profileStatus.textContent="Portfolio links must use HTTPS.";return;}
   const profile={
     id:currentUser.id,
     full_name:document.getElementById("full-name").value.trim(),
     username:usernameInput || null,
     bio:document.getElementById("bio").value.trim(),
+    skills:document.getElementById("skills").value.trim().slice(0,500),
+    portfolio_url:portfolioInput || null,
     avatar_url:avatarInput || null,
     updated_at:new Date().toISOString()
   };

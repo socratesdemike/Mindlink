@@ -6,7 +6,7 @@ This roadmap reflects the current repository state. It is a delivery plan, not a
 
 - Public landing page and product overview.
 - Supabase-backed authentication and core data model.
-- Profiles, member discovery and connection requests.
+- Profiles with skills/portfolio showcase, member discovery and connection requests.
 - Feed, likes, comments, direct messages and opportunities.
 - Privacy, reporting, blocking and moderation foundations.
 - In-app notifications for connection and community activity (implementation present; database rollout pending).
