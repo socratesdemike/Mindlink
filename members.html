@@ -24,7 +24,8 @@ function render(){
   if(incoming?.status==="pending") controls='<button data-accept="'+incoming.id+'">Accept</button><button class="secondary" data-decline="'+incoming.id+'">Decline</button>';
   else if(outgoing?.status==="pending") controls='<button class="secondary" disabled>Request sent</button>';
   else if(outgoing?.status==="accepted"||incoming?.status==="accepted") controls='<button class="secondary" disabled>Connected ✓</button>';
-  else if(outgoing?.status==="declined"||incoming?.status==="declined") controls='<button class="secondary" disabled>Request closed</button>';
+  else if(outgoing?.status==="declined") controls='<button data-retry="'+outgoing.id+'">Send again</button>';
+  else if(incoming?.status==="declined") controls='<button class="secondary" disabled>Request closed</button>';
   else controls='<button data-connect="'+p.id+'">Connect</button>';
   const card=document.createElement("article");card.className="member";
   card.innerHTML='<h3>'+esc(p.full_name||"MINDLINK member")+'</h3><div class="muted">'+(p.username?"@"+esc(p.username):"")+'</div><p>'+esc(p.bio||"No introduction added yet.")+'</p><div class="actions">'+controls+'</div>';
@@ -42,6 +43,7 @@ async function refresh(){
 list.addEventListener("click",async e=>{
  const b=e.target.closest("button");if(!b)return;b.disabled=true;let result;
  if(b.dataset.connect) result=await db.from("connection_requests").insert({requester_id:me.id,recipient_id:b.dataset.connect});
+ else if(b.dataset.retry) result=await db.from("connection_requests").update({status:"pending"}).eq("id",Number(b.dataset.retry)).eq("requester_id",me.id).eq("status","declined");
  else if(b.dataset.accept) result=await db.from("connection_requests").update({status:"accepted"}).eq("id",Number(b.dataset.accept)).eq("recipient_id",me.id);
  else if(b.dataset.decline) result=await db.from("connection_requests").update({status:"declined"}).eq("id",Number(b.dataset.decline)).eq("recipient_id",me.id);
  if(result?.error){statusNode.textContent="Action failed: "+result.error.message;b.disabled=false;return;}await refresh();
