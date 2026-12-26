@@ -157,6 +157,21 @@ def main():
         if "on public.messages for select to authenticated using (true)" in sql:
             errors.append("Private messages must not have a broad authenticated SELECT policy")
 
+
+    moderation_page = (ROOT / "moderation.html").read_text(encoding="utf-8") if (ROOT / "moderation.html").is_file() else ""
+    for marker in ("is_mindlink_moderator", "is_mindlink_admin", "content_reports", "report_appeals", "moderation_actions", "moderation_notices", "account_deletion_requests"):
+        if marker not in moderation_page:
+            errors.append(f"Moderation desk is missing required workflow: {marker}")
+
+    privacy_center = (ROOT / "privacy-center.html").read_text(encoding="utf-8") if (ROOT / "privacy-center.html").is_file() else ""
+    for marker in ("Prepare my data export", "account_deletion_requests", "Submit deletion request"):
+        if marker not in privacy_center:
+            errors.append(f"Privacy centre is missing required feature: {marker}")
+
+    safety_page = (ROOT / "safety.html").read_text(encoding="utf-8") if (ROOT / "safety.html").is_file() else ""
+    if "appeal-form" not in safety_page or "moderation-notices" not in safety_page:
+        errors.append("Safety centre is missing appeal submission or moderation notice display")
+
     if errors:
         print("MINDLINK quality checks FAILED:")
         for error in errors:
