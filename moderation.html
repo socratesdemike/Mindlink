@@ -51,6 +51,11 @@ async function loadReports(){
    remove.addEventListener("click",async()=>{if(!confirm("Remove this reported public content? This cannot be undone."))return;remove.disabled=true;try{const table=report.target_type==="post"?"posts":report.target_type==="comment"?"post_comments":"opportunities";const {error}=await db.from(table).delete().eq("id",Number(report.target_id));if(error)throw error;await recordAction(report,"content_removed","Reported content removed after moderator review.");const {error:upErr}=await db.from("content_reports").update({status:"actioned",moderator_notes:notes.value.trim(),reviewed_by:user.id,reviewed_at:new Date().toISOString()}).eq("id",report.id);if(upErr)throw upErr;await loadAll();}catch(e){el("desk-status").textContent="Content removal failed. Verify target ID and permissions.";remove.disabled=false;}});
    actions.append(remove);
   }
+  if(report.reported_member_id && ["actioned","dismissed"].includes(status.value)){
+   const notify=document.createElement("button");notify.type="button";notify.className="button";notify.textContent="Send decision notice";
+   notify.addEventListener("click",async()=>{const message=prompt("Write a brief, appropriate notice for the affected member (10–500 characters). The report reference will be included.");if(!message)return;if(message.trim().length<10||message.trim().length>500){el("desk-status").textContent="Notice must be 10–500 characters.";return;}notify.disabled=true;const {error}=await db.from("moderation_notices").insert({report_id:report.id,member_id:report.reported_member_id,notice_text:message.trim()});if(error){notify.disabled=false;el("desk-status").textContent="Could not send notice. Confirm the report is finalised and the member matches the report.";return;}notify.textContent="Notice sent";});
+   actions.append(notify);
+  }
   item.append(actions);root.append(item);
  }
 }
