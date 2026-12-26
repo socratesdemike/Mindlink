@@ -55,6 +55,18 @@
 <h2>Your submitted reports</h2>
 <div id="reports-list" aria-live="polite">Loading your reports…</div>
 </section>
+<section class="panel">
+<h2>Appeal a moderation decision</h2>
+<p class="muted">If a moderator has issued a decision against your account, use the report reference supplied in the decision notice. Appeals are reviewed by a different authorised moderator where possible.</p>
+<form id="appeal-form">
+<label for="appeal-report-id">Report reference number</label>
+<input id="appeal-report-id" type="number" min="1" required>
+<label for="appeal-text">Why should the decision be reconsidered?</label>
+<textarea id="appeal-text" minlength="20" maxlength="2000" required></textarea>
+<button class="button" type="submit">Submit appeal</button>
+<p id="appeal-status" role="status"></p>
+</form>
+</section>
 <p><a href="community-guidelines.html">Read community guidelines</a> · <a href="dashboard.html">Return to profile</a></p>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -105,7 +117,7 @@ byId("block-form").addEventListener("submit",async event=>{
  if(error){say("block-status","Could not block this member. They may already be blocked, or database setup is required.");return;}
  byId("block-username").value="";say("block-status","Member blocked. Database access rules now restrict profile visibility and direct contact between these accounts.");await loadBlocks();
 });
-byId("report-form").addEventListener("submit",async event=>{
+byId("appeal-form").addEventListener("submit",async event=>{\n event.preventDefault();const reportId=Number(byId("appeal-report-id").value),appealText=byId("appeal-text").value.trim();\n if(!Number.isSafeInteger(reportId)||reportId<1||appealText.length<20){say("appeal-status","Enter a valid report reference and at least 20 characters.");return;}\n say("appeal-status","Submitting appeal…");const {error}=await db.from("report_appeals").insert({report_id:reportId,appellant_id:me.id,appeal_text:appealText});\n if(error){say("appeal-status","Appeal could not be submitted. Check that the reference belongs to a moderation decision against your account and that the latest database setup is applied.");return;}byId("appeal-form").reset();say("appeal-status","Your appeal has been submitted for moderator review.");\n});\nbyId("report-form").addEventListener("submit",async event=>{
  event.preventDefault();
  const targetType=byId("target-type").value,targetId=byId("target-id").value.trim(),reason=byId("reason").value,details=byId("details").value.trim();
  if(!targetId){say("report-status","Enter a username or content ID.");return;}
