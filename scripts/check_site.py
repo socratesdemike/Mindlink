@@ -8,7 +8,8 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 REQUIRED = [
     "index.html", "about.html", "auth.html", "dashboard.html",
-    "feed.html", "members.html", "messages.html", "styles.css",
+    "feed.html", "members.html", "messages.html", "opportunities.html",
+    "privacy.html", "terms.html", "community-guidelines.html", "styles.css",
     "auth.js", "script.js",
 ]
 
