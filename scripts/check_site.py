@@ -109,7 +109,10 @@ def main():
             "members can publish opportunities as themselves", "owners can update their opportunities",
             "owners can delete their opportunities", "members can view their own blocks",
             "members can block other members", "members can unblock members",
-            "members can submit reports as themselves", "members can view their own reports",\n            "moderators can update reports", "members can appeal reports against themselves",\n            "members and moderators can view appeals", "moderators can review appeals",\n            "moderators can record moderation actions",
+            "members can submit reports as themselves", "members can view their own reports",
+            "moderators can update reports", "members can appeal reports against themselves",
+            "members and moderators can view appeals", "moderators can review appeals",
+            "moderators can record moderation actions",
         ):
             if required_policy not in sql:
                 errors.append(f"Missing expected database policy: {required_policy}")
@@ -127,7 +130,15 @@ def main():
             errors.append("Profile username and HTTPS avatar constraints are missing")
         if "grant update (read_at) on public.messages to authenticated" not in sql:
             errors.append("Message updates are not restricted to the read_at column")
-        if "create or replace function public.is_mindlink_moderator" not in sql:\n            errors.append("Moderator authorization helper is missing")\n        if "revoke all on public.moderator_roles from public, anon, authenticated" not in sql:\n            errors.append("Moderator role table is not protected from client-side role changes")\n        if "revoke insert on public.content_reports from authenticated" not in sql or "grant insert (reporter_id, target_type, target_id, reported_member_id, reason, details)" not in sql:\n            errors.append("Report submission grants must restrict member-controlled columns")\n        if "revoke insert on public.report_appeals from authenticated" not in sql:\n            errors.append("Appeal submission grants must restrict member-controlled columns")\n        if "create or replace function public.is_blocked_pair" not in sql:
+        if "create or replace function public.is_mindlink_moderator" not in sql:
+            errors.append("Moderator authorization helper is missing")
+        if "revoke all on public.moderator_roles from public, anon, authenticated" not in sql:
+            errors.append("Moderator role table is not protected from client-side role changes")
+        if "revoke insert on public.content_reports from authenticated" not in sql or "grant insert (reporter_id, target_type, target_id, reported_member_id, reason, details)" not in sql:
+            errors.append("Report submission grants must restrict member-controlled columns")
+        if "revoke insert on public.report_appeals from authenticated" not in sql:
+            errors.append("Appeal submission grants must restrict member-controlled columns")
+        if "create or replace function public.is_blocked_pair" not in sql:
             errors.append("Block-pair security helper is missing")
         if "on public.messages for select to authenticated using (true)" in sql:
             errors.append("Private messages must not have a broad authenticated SELECT policy")
