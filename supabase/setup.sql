@@ -155,6 +155,12 @@ on public.connection_requests for update to authenticated
 using (auth.uid() = recipient_id and status = 'pending')
 with check (auth.uid() = recipient_id and status in ('accepted','declined'));
 
+drop policy if exists "Requesters can retry declined requests" on public.connection_requests;
+create policy "Requesters can retry declined requests"
+on public.connection_requests for update to authenticated
+using (auth.uid() = requester_id and status = 'declined')
+with check (auth.uid() = requester_id and status = 'pending');
+
 -- API access for the signed-in application
 revoke all on public.profiles, public.posts, public.post_likes,
   public.post_comments, public.connection_requests from anon;
