@@ -1,7 +1,7 @@
 name: MINDLINK site checks
 on:
   push:
-    branches: [main, mindlink/completion-pass]
+    branches: [main, mindlink/completion-pass, mindlink/pre-pr11-release-hardening]
   pull_request:
     branches: [main]
 permissions:
