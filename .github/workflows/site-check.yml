@@ -25,6 +25,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.x"
+      - name: Validate PostgreSQL setup SQL syntax
+        run: |
+          python -m pip install --disable-pip-version-check pglast
+          python -c "from pathlib import Path; from pglast import parse_sql; path=Path('supabase/setup.sql'); parse_sql(path.read_text()); print('PostgreSQL SQL syntax passed:', path)"
       - name: Check page structure and local references
         run: node scripts/check-site.mjs
       - name: Check local references and privileged-key markers
