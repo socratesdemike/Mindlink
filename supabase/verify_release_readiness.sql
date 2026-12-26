@@ -204,6 +204,45 @@ with checks as (
 
   union all
   select
+    'Abuse controls: private rate-event ledger is protected',
+    (
+      exists (
+        select 1 from pg_class c
+        join pg_namespace n on n.oid = c.relnamespace
+        where n.nspname = 'public'
+          and c.relname = 'mindlink_rate_limit_events'
+          and c.relrowsecurity
+      )
+      and not has_table_privilege('authenticated','public.mindlink_rate_limit_events','SELECT')
+      and not has_table_privilege('anon','public.mindlink_rate_limit_events','SELECT')
+    ),
+    'Rate-limit event history must have RLS enabled and no direct API-role SELECT grants.'
+
+  union all
+  select
+    'Abuse controls: all eight rate-limit triggers exist',
+    (
+      select count(*) = 8
+      from pg_trigger t
+      join pg_class c on c.oid = t.tgrelid
+      join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public'
+        and not t.tgisinternal
+        and t.tgname in (
+          'mindlink_rate_limit_posts',
+          'mindlink_rate_limit_comments',
+          'mindlink_rate_limit_messages',
+          'mindlink_rate_limit_connections',
+          'mindlink_rate_limit_opportunities',
+          'mindlink_rate_limit_reports',
+          'mindlink_rate_limit_community_posts',
+          'mindlink_rate_limit_knowledge_resources'
+        )
+    ),
+    'All eight insert rate-limit triggers must be installed.'
+
+  union all
+  select
     'Privacy: all three private-note tables exist',
     (
       to_regclass('public.moderation_report_private_notes') is not null
