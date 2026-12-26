@@ -154,7 +154,8 @@ grant select, insert, update on public.profiles to authenticated;
 grant select, insert, delete on public.posts to authenticated;
 grant select, insert, delete on public.post_likes to authenticated;
 grant select, insert, delete on public.post_comments to authenticated;
-grant select, insert, update on public.connection_requests to authenticated;
+grant select, insert on public.connection_requests to authenticated;
+grant update (status) on public.connection_requests to authenticated;
 
 
 -- 5. Private direct messages
