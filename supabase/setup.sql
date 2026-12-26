@@ -468,3 +468,11 @@ for insert to authenticated with check (public.is_mindlink_moderator() and moder
 revoke all on public.moderation_actions from anon;
 grant select, insert on public.moderation_actions to authenticated;
 grant usage, select on sequence public.moderation_actions_id_seq to authenticated;
+
+-- Restrict report/appeal inserts to member-controlled columns only.
+revoke insert on public.content_reports from authenticated;
+grant insert (reporter_id, target_type, target_id, reported_member_id, reason, details)
+on public.content_reports to authenticated;
+revoke insert on public.report_appeals from authenticated;
+grant insert (report_id, appellant_id, appeal_text)
+on public.report_appeals to authenticated;
