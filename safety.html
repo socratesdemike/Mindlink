@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>MINDLINK | Safety centre</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+.safety{max-width:820px;margin:28px auto;padding:0 16px;text-align:left}.panel{background:#fff;border:1px solid #e2e6ec;border-radius:14px;padding:18px;margin:18px 0}.panel label{display:block;font-weight:650;margin:12px 0 6px}.panel input,.panel select,.panel textarea{box-sizing:border-box;width:100%;padding:12px;border:1px solid #cbd2dc;border-radius:9px;font:inherit}.panel textarea{min-height:100px}.entry{padding:12px 0;border-bottom:1px solid #edf0f4}.entry:last-child{border:0}.muted{opacity:.7;font-size:.9rem}.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.actions button{margin-top:12px}
+</style>
+</head>
+<body>
+<main class="safety">
+<a class="brand-logo" href="dashboard.html"><img src="assets/mindlink-logo.svg" alt="MINDLINK"></a>
+<h1>Member safety centre</h1>
+<p>Control who can contact you and report content or behaviour that breaks MINDLINK community rules.</p>
+<section class="panel">
+<h2>Block a member</h2>
+<form id="block-form">
+<label for="block-username">Member username</label>
+<input id="block-username" maxlength="30" placeholder="username (without @)" required>
+<button class="button" type="submit">Block member</button>
+<p id="block-status" role="status"></p>
+</form>
+<h3>Members you have blocked</h3>
+<div id="blocked-list" aria-live="polite">Loading your block list…</div>
+</section>
+<section class="panel">
+<h2>Report a safety concern</h2>
+<p class="muted">Submit a report for review. Include the exact member username or content record ID so the concern can be identified.</p>
+<form id="report-form">
+<label for="target-type">What are you reporting?</label>
+<select id="target-type" required>
+<option value="member">A member</option><option value="post">A post</option><option value="comment">A comment</option><option value="message">A message</option><option value="opportunity">An opportunity</option>
+</select>
+<label for="target-id">Member username or content ID</label>
+<input id="target-id" maxlength="120" required>
+<label for="reason">Reason</label>
+<select id="reason" required>
+<option value="harassment">Harassment or bullying</option>
+<option value="hate_or_discrimination">Hate or discrimination</option>
+<option value="scam_or_impersonation">Scam or impersonation</option>
+<option value="spam">Spam</option>
+<option value="privacy_violation">Privacy violation</option>
+<option value="threat_or_violence">Threat or violence</option>
+<option value="other">Other concern</option>
+</select>
+<label for="details">Additional details (optional)</label>
+<textarea id="details" maxlength="2000" placeholder="Describe what happened. Do not include passwords or unnecessary private information."></textarea>
+<button class="button" type="submit">Submit report</button>
+<p id="report-status" role="status"></p>
+</form>
+</section>
+<section class="panel">
+<h2>Your submitted reports</h2>
+<div id="reports-list" aria-live="polite">Loading your reports…</div>
+</section>
+<p><a href="community-guidelines.html">Read community guidelines</a> · <a href="dashboard.html">Return to profile</a></p>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const sdkReady=!!window.supabase?.createClient;
+const db=sdkReady?window.supabase.createClient("https://llblhfaohbwymyxqyazm.supabase.co","sb_publishable_AUKoHYQ3bRVszQFk5bprag_bv9Jva_w"):null;
+let me=null;
+const byId=id=>document.getElementById(id);
+const say=(id,msg)=>{byId(id).textContent=msg;};
+async function loadBlocks(){
+ const node=byId("blocked-list");node.replaceChildren();
+ const {data,error}=await db.from("member_blocks").select("id,blocked_id,created_at").eq("blocker_id",me.id).order("created_at",{ascending:false});
+ if(error){node.textContent="Block list unavailable. Apply the latest Supabase setup script.";return;}
+ if(!data.length){node.textContent="You have not blocked anyone.";return;}
+ const ids=data.map(x=>x.blocked_id);
+ const {data:people,error:peopleError}=await db.from("profiles").select("id,full_name,username").in("id",ids);
+ if(peopleError){node.textContent="Could not load blocked member names.";return;}
+ const names=new Map((people||[]).map(p=>[p.id,p.full_name||p.username||"MINDLINK member"]));
+ for(const row of data){
+  const item=document.createElement("div");item.className="entry";
+  const label=document.createElement("span");label.textContent=names.get(row.blocked_id)||"MINDLINK member";
+  const button=document.createElement("button");button.type="button";button.className="button";button.textContent="Unblock";button.addEventListener("click",async()=>{
+   button.disabled=true;const {error}=await db.from("member_blocks").delete().eq("id",row.id).eq("blocker_id",me.id);
+   if(error){button.disabled=false;say("block-status","Could not unblock this member. Please try again.");return;}await loadBlocks();
+  });
+  item.append(label,document.createTextNode(" "),button);node.append(item);
+ }
+}
+async function loadReports(){
+ const node=byId("reports-list");node.replaceChildren();
+ const {data,error}=await db.from("content_reports").select("id,target_type,target_id,reason,status,created_at").eq("reporter_id",me.id).order("created_at",{ascending:false}).limit(50);
+ if(error){node.textContent="Your report history is unavailable. Apply the latest Supabase setup script.";return;}
+ if(!data.length){node.textContent="You have not submitted any reports.";return;}
+ for(const row of data){
+  const item=document.createElement("div");item.className="entry";
+  item.textContent=row.target_type+" · "+row.reason.replaceAll("_"," ")+" · "+row.status+" · "+new Date(row.created_at).toLocaleString();
+  node.append(item);
+ }
+}
+byId("block-form").addEventListener("submit",async event=>{
+ event.preventDefault();const username=byId("block-username").value.trim().replace(/^@/,"").toLowerCase();
+ if(!/^[a-z0-9_]{3,30}$/.test(username)){say("block-status","Enter a valid username.");return;}
+ say("block-status","Finding member…");
+ const {data:person,error:lookupError}=await db.from("profiles").select("id").eq("username",username).maybeSingle();
+ if(lookupError||!person){say("block-status","Member not found. Check the username and try again.");return;}
+ if(person.id===me.id){say("block-status","You cannot block your own account.");return;}
+ const {error}=await db.from("member_blocks").insert({blocker_id:me.id,blocked_id:person.id});
+ if(error){say("block-status","Could not block this member. They may already be blocked, or database setup is required.");return;}
+ byId("block-username").value="";say("block-status","Member blocked. Database access rules now restrict profile visibility and direct contact between these accounts.");await loadBlocks();
+});
+byId("report-form").addEventListener("submit",async event=>{
+ event.preventDefault();
+ const targetType=byId("target-type").value,targetId=byId("target-id").value.trim(),reason=byId("reason").value,details=byId("details").value.trim();
+ if(!targetId){say("report-status","Enter a username or content ID.");return;}
+ say("report-status","Submitting report…");
+ let reportedMemberId=null;
+ if(targetType==="member"){
+  const username=targetId.replace(/^@/,"").toLowerCase();
+  const {data:person,error}=await db.from("profiles").select("id").eq("username",username).maybeSingle();
+  if(error||!person){say("report-status","Member not found. Check the username.");return;}
+  if(person.id===me.id){say("report-status","You cannot report your own account.");return;}
+  reportedMemberId=person.id;
+ }
+ const {error}=await db.from("content_reports").insert({reporter_id:me.id,target_type:targetType,target_id:targetId,reported_member_id:reportedMemberId,reason,details});
+ if(error){say("report-status","Report could not be submitted. Apply the latest Supabase setup script and try again.");return;}
+ byId("report-form").reset();say("report-status","Report submitted and securely recorded. Thank you for helping protect the community.");await loadReports();
+});
+(async()=>{
+ if(!db){say("blocked-list","Safety service unavailable. Check your connection and reload.");say("reports-list","Safety service unavailable.");return;}
+ const {data,error}=await db.auth.getSession();
+ if(error||!data.session){location.href="auth.html";return;}
+ me=data.session.user;await Promise.all([loadBlocks(),loadReports()]);
+})();
+</script>
+</body></html>
