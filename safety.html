@@ -55,6 +55,22 @@
 <h2>Your submitted reports</h2>
 <div id="reports-list" aria-live="polite">Loading your reports…</div>
 </section>
+<section class="panel">
+<h2>Moderation notices</h2>
+<div id="moderation-notices" aria-live="polite">Loading notices…</div>
+</section>
+<section class="panel">
+<h2>Appeal a moderation decision</h2>
+<p class="muted">If a moderator has issued a decision against your account, use the report reference supplied in the decision notice. Appeals are reviewed by a different authorised moderator where possible.</p>
+<form id="appeal-form">
+<label for="appeal-report-id">Report reference number</label>
+<input id="appeal-report-id" type="number" min="1" required>
+<label for="appeal-text">Why should the decision be reconsidered?</label>
+<textarea id="appeal-text" minlength="20" maxlength="2000" required></textarea>
+<button class="button" type="submit">Submit appeal</button>
+<p id="appeal-status" role="status"></p>
+</form>
+</section>
 <p><a href="community-guidelines.html">Read community guidelines</a> · <a href="dashboard.html">Return to profile</a></p>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -83,6 +99,13 @@ async function loadBlocks(){
   item.append(label,document.createTextNode(" "),button);node.append(item);
  }
 }
+async function loadNotices(){
+ const node=byId("moderation-notices");node.replaceChildren();
+ const {data,error}=await db.from("moderation_notices").select("id,report_id,notice_text,created_at").eq("member_id",me.id).order("created_at",{ascending:false}).limit(20);
+ if(error){node.textContent="Moderation notices are unavailable. Apply the latest database setup script.";return;}
+ if(!data.length){node.textContent="You have no moderation notices.";return;}
+ for(const row of data){const item=document.createElement("div");item.className="entry";item.textContent="Appeal reference #"+row.report_id+" · "+row.notice_text+" · "+new Date(row.created_at).toLocaleString();node.append(item);}
+}
 async function loadReports(){
  const node=byId("reports-list");node.replaceChildren();
  const {data,error}=await db.from("content_reports").select("id,target_type,target_id,reason,status,created_at").eq("reporter_id",me.id).order("created_at",{ascending:false}).limit(50);
@@ -105,6 +128,12 @@ byId("block-form").addEventListener("submit",async event=>{
  if(error){say("block-status","Could not block this member. They may already be blocked, or database setup is required.");return;}
  byId("block-username").value="";say("block-status","Member blocked. Database access rules now restrict profile visibility and direct contact between these accounts.");await loadBlocks();
 });
+byId("appeal-form").addEventListener("submit",async event=>{
+ event.preventDefault();const reportId=Number(byId("appeal-report-id").value),appealText=byId("appeal-text").value.trim();
+ if(!Number.isSafeInteger(reportId)||reportId<1||appealText.length<20){say("appeal-status","Enter a valid report reference and at least 20 characters.");return;}
+ say("appeal-status","Submitting appeal…");const {error}=await db.from("report_appeals").insert({report_id:reportId,appellant_id:me.id,appeal_text:appealText});
+ if(error){say("appeal-status","Appeal could not be submitted. Check that the reference belongs to a moderation decision against your account and that the latest database setup is applied.");return;}byId("appeal-form").reset();say("appeal-status","Your appeal has been submitted for moderator review.");
+});
 byId("report-form").addEventListener("submit",async event=>{
  event.preventDefault();
  const targetType=byId("target-type").value,targetId=byId("target-id").value.trim(),reason=byId("reason").value,details=byId("details").value.trim();
@@ -118,7 +147,7 @@ byId("report-form").addEventListener("submit",async event=>{
   if(person.id===me.id){say("report-status","You cannot report your own account.");return;}
   reportedMemberId=person.id;
  }
- const {error}=await db.from("content_reports").insert({reporter_id:me.id,target_type:targetType,target_id:targetId,reported_member_id:reportedMemberId,reason,details});
+ const {error}=await db.from("content_reports").insert({reporter_id:me.id,target_type:targetType,target_id:targetId,reason,details});
  if(error){say("report-status","Report could not be submitted. Apply the latest Supabase setup script and try again.");return;}
  byId("report-form").reset();say("report-status","Report submitted and securely recorded. Thank you for helping protect the community.");await loadReports();
 });
@@ -126,7 +155,7 @@ byId("report-form").addEventListener("submit",async event=>{
  if(!db){say("blocked-list","Safety service unavailable. Check your connection and reload.");say("reports-list","Safety service unavailable.");return;}
  const {data,error}=await db.auth.getSession();
  if(error||!data.session){location.href="auth.html";return;}
- me=data.session.user;await Promise.all([loadBlocks(),loadReports()]);
+ me=data.session.user;await Promise.all([loadBlocks(),loadReports(),loadNotices()]);
 })();
 </script>
 </body></html>
