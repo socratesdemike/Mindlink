@@ -696,6 +696,23 @@ alter table public.moderation_report_private_notes alter column updated_by drop 
 alter table public.moderation_appeal_private_notes alter column updated_by drop not null;
 alter table public.account_deletion_private_notes alter column updated_by drop not null;
 
+-- Ensure existing installations also use nullable, deletion-safe staff authorship.
+alter table public.moderation_report_private_notes
+  drop constraint if exists moderation_report_private_notes_updated_by_fkey;
+alter table public.moderation_report_private_notes
+  add constraint moderation_report_private_notes_updated_by_fkey
+  foreign key (updated_by) references auth.users(id) on delete set null;
+alter table public.moderation_appeal_private_notes
+  drop constraint if exists moderation_appeal_private_notes_updated_by_fkey;
+alter table public.moderation_appeal_private_notes
+  add constraint moderation_appeal_private_notes_updated_by_fkey
+  foreign key (updated_by) references auth.users(id) on delete set null;
+alter table public.account_deletion_private_notes
+  drop constraint if exists account_deletion_private_notes_updated_by_fkey;
+alter table public.account_deletion_private_notes
+  add constraint account_deletion_private_notes_updated_by_fkey
+  foreign key (updated_by) references auth.users(id) on delete set null;
+
 drop policy if exists "Staff can manage private report notes" on public.moderation_report_private_notes;
 create policy "Staff can manage private report notes" on public.moderation_report_private_notes
 for all to authenticated using (public.is_mindlink_moderator())
