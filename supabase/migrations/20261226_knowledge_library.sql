@@ -44,4 +44,39 @@ revoke all on public.knowledge_resources from public, anon;
 grant select, insert, update on public.knowledge_resources to authenticated;
 grant usage, select on sequence public.knowledge_resources_id_seq to authenticated;
 
+-- Member-owned bookmarks for useful resources.
+create table if not exists public.knowledge_resource_saves (
+  member_id uuid not null references auth.users(id) on delete cascade,
+  resource_id bigint not null references public.knowledge_resources(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (member_id, resource_id)
+);
+alter table public.knowledge_resource_saves enable row level security;
+
+drop policy if exists "Members can view their saved resources" on public.knowledge_resource_saves;
+create policy "Members can view their saved resources"
+on public.knowledge_resource_saves for select to authenticated
+using (member_id = auth.uid());
+
+drop policy if exists "Members can save discoverable resources" on public.knowledge_resource_saves;
+create policy "Members can save discoverable resources"
+on public.knowledge_resource_saves for insert to authenticated
+with check (
+  member_id = auth.uid()
+  and exists (
+    select 1 from public.knowledge_resources r
+    where r.id = resource_id
+      and (r.status = 'published' or r.owner_id = auth.uid())
+      and (r.owner_id = auth.uid() or not public.is_blocked_pair(auth.uid(), r.owner_id))
+  )
+);
+
+drop policy if exists "Members can remove their saved resources" on public.knowledge_resource_saves;
+create policy "Members can remove their saved resources"
+on public.knowledge_resource_saves for delete to authenticated
+using (member_id = auth.uid());
+
+revoke all on public.knowledge_resource_saves from public, anon;
+grant select, insert, delete on public.knowledge_resource_saves to authenticated;
+
 commit;
