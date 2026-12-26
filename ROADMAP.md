@@ -10,6 +10,7 @@ This roadmap reflects the current repository state. It is a delivery plan, not a
 - Feed, likes, comments, direct messages and opportunities.
 - Privacy, reporting, blocking and moderation foundations.
 - In-app notifications for connection and community activity (implementation present; database rollout pending).
+- Searchable knowledge library for member-contributed learning resources (implementation present; database rollout pending).
 - Architecture principles and global-scale evolution plan.
 
 **Exit gate:** migrations applied safely; signup, confirmation, sign-in, recovery and sign-out verified; core workflows tested with independent accounts; RLS and grants reviewed.
