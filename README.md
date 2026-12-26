@@ -26,6 +26,18 @@ This is an early-stage prototype, not a finished production social network. The 
 
 Review `supabase/setup.sql` in the Supabase SQL Editor before running it. Confirm the project and existing schema first. Never expose a Supabase service-role key in browser code. The browser may use the project's public publishable key only when Row Level Security and policies are correctly configured.
 
+## Moderator setup
+
+Moderator roles are stored in `public.moderator_roles` and cannot be assigned from the browser. After the database setup has been applied, a trusted project administrator must assign the initial moderator using the Supabase SQL Editor and the exact Auth user UUID:
+
+```sql
+insert into public.moderator_roles (user_id, role)
+values ('<AUTH_USER_UUID>', 'admin')
+on conflict (user_id) do update set role = excluded.role;
+```
+
+Replace the placeholder with the intended account UUID. Keep moderator access limited to trusted people and review it periodically. The restricted desk is `moderation.html`.
+
 ## Before production
 
 - Confirm database schema and migrations against the live project.
@@ -33,7 +45,8 @@ Review `supabase/setup.sql` in the Supabase SQL Editor before running it. Confir
 - Test profile updates, discovery, requests, posts, likes, comments and messaging using separate accounts.
 - Review every Row Level Security policy and database grant, including the opportunities module.
 - Run the static checks in GitHub Actions and complete two-account live integration tests.
-- Add reporting, blocking, moderation workflows, spam/rate limiting and account recovery safeguards.
+- Verify reporting, blocking, moderator review, public-content removal and appeals after the database migration is applied.
+- Add spam/rate limiting, account restriction workflows and moderator operational coverage.
 - Complete privacy, terms, data export/deletion and retention policies.
 - Add automated tests, monitoring, backups, accessibility checks and incident response.
 - Review performance, mobile behaviour and deployment configuration.
