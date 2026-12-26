@@ -33,7 +33,7 @@ for (const file of htmlFiles) {
   }
 }
 
-for (const required of ["index.html","about.html","auth.html","dashboard.html","feed.html","members.html","messages.html","privacy.html","terms.html","community-guidelines.html","robots.txt","sitemap.xml"]) {
+for (const required of ["index.html","about.html","auth.html","dashboard.html","feed.html","members.html","messages.html","opportunities.html","privacy.html","terms.html","community-guidelines.html","robots.txt","sitemap.xml"]) {
   if (!existsSync(join(root, required))) errors.push(`Missing required project file: ${required}`);
 }
 
