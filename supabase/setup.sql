@@ -808,3 +808,26 @@ create policy "Members can view open opportunities and their own" on public.oppo
 for select to authenticated
 using ((status = 'open' or auth.uid() = owner_id)
   and (auth.uid() = owner_id or not public.is_blocked_pair(auth.uid(), owner_id)));
+
+
+-- Prevent the block-check helper from becoming an oracle for other members' block graph.
+create or replace function public.is_blocked_pair(first_member uuid, second_member uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select case
+    when auth.uid() is null
+      or (auth.uid() <> first_member and auth.uid() <> second_member)
+    then false
+    else exists (
+      select 1 from public.member_blocks b
+      where (b.blocker_id = first_member and b.blocked_id = second_member)
+         or (b.blocker_id = second_member and b.blocked_id = first_member)
+    )
+  end;
+$$;
+revoke all on function public.is_blocked_pair(uuid, uuid) from public;
+grant execute on function public.is_blocked_pair(uuid, uuid) to authenticated;
