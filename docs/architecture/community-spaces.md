@@ -11,7 +11,7 @@ The first community-space release supports:
 - Publishing and reading posts inside communities.
 - Leaving communities and manager removal of other members.
 
-The creator is assigned the owner membership by a database trigger. Regular members and moderators can leave; the owner cannot leave until ownership transfer is implemented. Community metadata is discoverable to signed-in members; private community posts and member lists remain restricted to active members. Member-block rules also hide blocked members from one another's community membership listings and hide posts authored by a blocked account.
+The directory loads 30 communities at a time using a stable UUID keyset cursor. The creator is assigned the owner membership by a database trigger. Regular members and moderators can leave; the owner cannot leave until ownership transfer is implemented. Community metadata is discoverable to signed-in members; private community posts and member lists remain restricted to active members. Member-block rules also hide blocked members from one another's community membership listings and hide posts authored by a blocked account.
 
 ## Access verification
 

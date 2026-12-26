@@ -35,18 +35,19 @@
 <section>
 <h2>Discover active communities</h2>
 <p id="list-status" class="muted" role="status" aria-live="polite">Loading communities…</p>
-<div id="community-list"></div>
+<div id="community-list"></div><button id="load-more" class="button" type="button" hidden>Load more communities</button>
 </section>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 const db=window.supabase?.createClient?.("https://llblhfaohbwymyxqyazm.supabase.co","sb_publishable_AUKoHYQ3bRVszQFk5bprag_bv9Jva_w");
-const el=id=>document.getElementById(id);let me=null,communities=[],memberships=new Map();
+const el=id=>document.getElementById(id);let me=null,communities=[],memberships=new Map(),cursor=null,hasMore=false,loading=false,requestVersion=0;
+const PAGE_SIZE=30,more=el("load-more");
 function node(tag,cls,value){const n=document.createElement(tag);if(cls)n.className=cls;if(value!==undefined)n.textContent=value;return n;}
 function render(){
  const root=el("community-list");root.replaceChildren();
- if(!communities.length){el("list-status").textContent="No communities yet. Create the first one.";return;}
- el("list-status").textContent=communities.length+" active community listing(s).";
+ if(!communities.length){el("list-status").textContent="No communities yet. Create the first one.";more.hidden=true;return;}
+ el("list-status").textContent="Showing "+communities.length+" active community listing(s) loaded.";
  for(const community of communities){
   const card=node("article","community"),heading=node("h3","",community.name);
   const meta=node("p","muted",(community.visibility==="private"?"Private":"Public")+" community · /"+community.slug);
@@ -63,17 +64,34 @@ function render(){
   }
   card.append(actions);root.append(card);
  }
+ more.hidden=!hasMore;more.disabled=loading;more.textContent=loading?"Loading…":"Load more communities";
 }
-async function load(){
- el("list-status").textContent="Loading communities…";
- const [communityResult,membershipResult]=await Promise.all([
-  db.from("communities").select("id,name,slug,description,visibility,created_by,created_at").eq("status","active").order("created_at",{ascending:false}).limit(100),
-  db.from("community_members").select("community_id,role,status").eq("member_id",me.id)
- ]);
- if(communityResult.error||membershipResult.error){el("list-status").textContent="Communities are unavailable. Apply the community-spaces migration and try again.";return;}
- communities=communityResult.data||[];
- memberships=new Map((membershipResult.data||[]).map(row=>[row.community_id,row]));
- render();
+async function load(reset=false){
+ if(loading&&!reset)return;
+ if(reset){cursor=null;communities=[];memberships.clear();hasMore=false;requestVersion++;}
+ const current=requestVersion;loading=true;more.disabled=true;el("list-status").textContent="Loading communities…";
+ try{
+  let query=db.from("communities").select("id,name,slug,description,visibility,created_by,created_at").eq("status","active");
+  if(cursor!==null)query=query.lt("id",cursor);
+  const {data,error}=await query.order("id",{ascending:false}).limit(PAGE_SIZE+1);
+  if(current!==requestVersion)return;
+  if(error)throw error;
+  const fetched=data||[],page=fetched.slice(0,PAGE_SIZE);hasMore=fetched.length>PAGE_SIZE;
+  if(page.length)cursor=page[page.length-1].id;
+  const ids=page.map(item=>item.id);
+  if(ids.length){
+   const {data:membershipRows,error:membershipError}=await db.from("community_members").select("community_id,role,status").eq("member_id",me.id).in("community_id",ids);
+   if(current!==requestVersion)return;
+   if(membershipError)throw membershipError;
+   for(const row of membershipRows||[])memberships.set(row.community_id,row);
+  }
+  communities=reset?page:communities.concat(page);
+  loading=false;render();
+ }catch(error){
+  if(current!==requestVersion)return;
+  loading=false;el("list-status").textContent="Communities could not be loaded. Apply the community-spaces migration and check your connection.";
+  more.hidden=!communities.length;more.disabled=false;
+ }
 }
 async function joinCommunity(community,button){
  button.disabled=true;
@@ -85,6 +103,7 @@ async function joinCommunity(community,button){
   el("list-status").textContent=status==="active"?"You joined the community.":"Your request was sent to the community managers.";
  }catch(error){el("list-status").textContent="Could not join or request membership. You may already have a membership request.";button.disabled=false;}
 }
+more.addEventListener("click",()=>load(false));
 el("name").addEventListener("input",()=>{
  const slug=el("slug");if(slug.dataset.edited==="true")return;
  slug.value=el("name").value.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,40);
@@ -97,13 +116,13 @@ el("create-form").addEventListener("submit",async event=>{
  try{
   const {error}=await db.from("communities").insert({name:el("name").value.trim(),slug,description:el("description").value.trim(),visibility:el("visibility").value,created_by:me.id});
   if(error)throw error;
-  el("create-form").reset();el("slug").dataset.edited="";el("create-status").textContent="Community created. You are its owner.";await load();
+  el("create-form").reset();el("slug").dataset.edited="";el("create-status").textContent="Community created. You are its owner.";await load(true);
  }catch(error){el("create-status").textContent="Could not create community. The address may already be in use, or the database migration is pending.";}
  finally{button.disabled=false;}
 });
 (async()=>{
  if(!db){el("list-status").textContent="MINDLINK service unavailable. Check your connection and reload.";return;}
- try{const {data,error}=await db.auth.getSession();if(error)throw error;if(!data.session){location.href="auth.html";return;}me=data.session.user;await load();}
+ try{const {data,error}=await db.auth.getSession();if(error)throw error;if(!data.session){location.href="auth.html";return;}me=data.session.user;await load(true);}
  catch(error){el("list-status").textContent="MINDLINK could not verify your session. Check your connection and reload.";}
 })();
 </script>
