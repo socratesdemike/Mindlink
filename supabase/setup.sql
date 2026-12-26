@@ -742,3 +742,53 @@ grant select (id,user_id,reason,status,reviewed_by,reviewed_at,created_at)
 on public.account_deletion_requests to authenticated;
 grant insert (user_id,reason) on public.account_deletion_requests to authenticated;
 grant update (status,reviewed_by,reviewed_at) on public.account_deletion_requests to authenticated;
+
+-- 11. Enforce block relationships consistently across interactions and discovery.
+drop policy if exists "Signed-in members can read likes" on public.post_likes;
+create policy "Signed-in members can read likes" on public.post_likes
+for select to authenticated using (exists (
+  select 1 from public.posts p
+  where p.id = post_likes.post_id
+    and not public.is_blocked_pair(auth.uid(), p.user_id)
+));
+drop policy if exists "Members can like posts" on public.post_likes;
+create policy "Members can like posts" on public.post_likes
+for insert to authenticated with check (auth.uid() = user_id and exists (
+  select 1 from public.posts p
+  where p.id = post_likes.post_id
+    and not public.is_blocked_pair(auth.uid(), p.user_id)
+));
+
+drop policy if exists "Members can view their own connection requests" on public.connection_requests;
+create policy "Members can view their own connection requests" on public.connection_requests
+for select to authenticated
+using ((auth.uid() = requester_id or auth.uid() = recipient_id)
+  and not public.is_blocked_pair(requester_id, recipient_id));
+drop policy if exists "Recipients can respond to requests" on public.connection_requests;
+create policy "Recipients can respond to requests" on public.connection_requests
+for update to authenticated
+using (auth.uid() = recipient_id and status = 'pending'
+  and not public.is_blocked_pair(requester_id, recipient_id))
+with check (auth.uid() = recipient_id and status in ('accepted','declined')
+  and not public.is_blocked_pair(requester_id, recipient_id));
+drop policy if exists "Requesters can retry declined requests" on public.connection_requests;
+create policy "Requesters can retry declined requests" on public.connection_requests
+for update to authenticated
+using (auth.uid() = requester_id and status = 'declined'
+  and not public.is_blocked_pair(requester_id, recipient_id))
+with check (auth.uid() = requester_id and status = 'pending'
+  and not public.is_blocked_pair(requester_id, recipient_id));
+
+drop policy if exists "Recipients can mark messages as read" on public.messages;
+create policy "Recipients can mark messages as read" on public.messages
+for update to authenticated
+using (auth.uid() = recipient_id
+  and not public.is_blocked_pair(sender_id, recipient_id))
+with check (auth.uid() = recipient_id
+  and not public.is_blocked_pair(sender_id, recipient_id));
+
+drop policy if exists "Members can view open opportunities and their own" on public.opportunities;
+create policy "Members can view open opportunities and their own" on public.opportunities
+for select to authenticated
+using ((status = 'open' or auth.uid() = owner_id)
+  and (auth.uid() = owner_id or not public.is_blocked_pair(auth.uid(), owner_id)));
