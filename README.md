@@ -16,6 +16,7 @@ The repository contains a static HTML/CSS/JavaScript web app with Supabase authe
 - A community feed with posts, likes and comments.
 - Connection requests.
 - Private direct messages.
+- An opportunities board for jobs, scholarships, projects, learning and collaboration.
 
 ## Important status note
 
@@ -30,7 +31,8 @@ Review `supabase/setup.sql` in the Supabase SQL Editor before running it. Confir
 - Confirm database schema and migrations against the live project.
 - Test signup, email confirmation, sign-in, recovery and sign-out.
 - Test profile updates, discovery, requests, posts, likes, comments and messaging using separate accounts.
-- Review every Row Level Security policy and database grant.
+- Review every Row Level Security policy and database grant, including the opportunities module.
+- Run the static checks in GitHub Actions and complete two-account live integration tests.
 - Add reporting, blocking, moderation workflows, spam/rate limiting and account recovery safeguards.
 - Complete privacy, terms, data export/deletion and retention policies.
 - Add automated tests, monitoring, backups, accessibility checks and incident response.
@@ -39,6 +41,10 @@ Review `supabase/setup.sql` in the Supabase SQL Editor before running it. Confir
 ## Project ownership and contributions
 
 The founding partners are **Michael F. Otieno** and **Okechole Kehai**. Contributions should be agreed in writing, including ownership, confidentiality, access and permitted use, before substantial work begins.
+
+## Long-term architecture
+
+The product principles, security baseline, launch quality gates and staged 20-year evolution plan are documented in [docs/architecture/long-term-architecture.md](docs/architecture/long-term-architecture.md). This is a direction-setting document, not a claim that future stages have already been built.
 
 ## Development branch
 
