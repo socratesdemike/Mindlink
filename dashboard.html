@@ -62,12 +62,16 @@ async function loadProfile(){
 document.getElementById("profile-form").addEventListener("submit",async(event)=>{
   event.preventDefault();
   profileStatus.textContent="Saving…";
+  const usernameInput=document.getElementById("username").value.trim().toLowerCase();
+  const avatarInput=document.getElementById("avatar-url").value.trim();
+  if(usernameInput && !/^[a-z0-9_]{3,30}$/.test(usernameInput)){profileStatus.textContent="Username must be 3–30 characters using lowercase letters, numbers or underscores.";return;}
+  if(avatarInput && !/^https:\/\//i.test(avatarInput)){profileStatus.textContent="Profile photo links must use HTTPS.";return;}
   const profile={
     id:currentUser.id,
     full_name:document.getElementById("full-name").value.trim(),
-    username:document.getElementById("username").value.trim().toLowerCase() || null,
+    username:usernameInput || null,
     bio:document.getElementById("bio").value.trim(),
-    avatar_url:document.getElementById("avatar-url").value.trim() || null,
+    avatar_url:avatarInput || null,
     updated_at:new Date().toISOString()
   };
   const {error}=await db.from("profiles").upsert(profile,{onConflict:"id"});
