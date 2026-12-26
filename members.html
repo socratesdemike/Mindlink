@@ -62,7 +62,8 @@ async function loadPage(reset=false){
  const fetched=data||[],page=fetched.slice(0,PAGE_SIZE);hasMore=fetched.length>PAGE_SIZE;
  if(page.length)cursor=page[page.length-1].id;
  profiles=profiles.concat(page);
- try{await loadConnections(version);}catch(e){loading=false;statusNode.textContent="Members loaded, but connection details could not be refreshed: "+e.message;render();return;}
+ try{await loadConnections(version);}catch(e){if(version!==requestVersion)return;loading=false;statusNode.textContent="Members loaded, but connection details could not be refreshed: "+e.message;render();return;}
+ if(version!==requestVersion)return;
  loading=false;render();
 }
 list.addEventListener("click",async e=>{
