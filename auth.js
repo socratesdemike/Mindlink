@@ -5,13 +5,19 @@ const message = document.getElementById("message");
 const loginMessage = document.getElementById("login-message");
 const resetMessage = document.getElementById("reset-message");
 const configMissing = !SUPABASE_KEY || SUPABASE_KEY.includes("PASTE_YOUR");
+const sdkMissing = !window.supabase?.createClient;
 
-if (configMissing) {
+if (configMissing || sdkMissing) {
   const warning = document.getElementById("config-warning");
-  if (warning) warning.hidden = false;
+  if (warning) {
+    warning.textContent = configMissing
+      ? "Setup required: the Supabase publishable key has not yet been added."
+      : "Connection library unavailable. Check your internet connection or try again shortly.";
+    warning.hidden = false;
+  }
 }
 
-const client = configMissing ? null : window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const client = configMissing || sdkMissing ? null : window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 const say = (node, value) => { if (node) node.textContent = value; };
 const friendlyError = (error) => error?.message || "Something went wrong. Please try again.";
 
@@ -24,11 +30,13 @@ document.getElementById("signup-form")?.addEventListener("submit", async (event)
   if (!fullName) return say(message, "Enter your full name.");
   say(message, "Creating your account…");
   try {
-    const { error } = await client.auth.signUp({
+    const { data, error } = await client.auth.signUp({
       email, password,
       options: { data: { full_name: fullName }, emailRedirectTo: new URL("dashboard.html", location.href).href }
     });
-    say(message, error ? friendlyError(error) : "Account request received. Check your email and confirm your address before signing in.");
+    if (error) say(message, friendlyError(error));
+    else if (data?.session) location.href = "dashboard.html";
+    else say(message, "Account created. Check your email for a confirmation link before signing in.");
   } catch (error) {
     say(message, friendlyError(error));
   }
