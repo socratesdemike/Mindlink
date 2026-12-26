@@ -471,8 +471,60 @@ grant usage, select on sequence public.moderation_actions_id_seq to authenticate
 
 -- Restrict report/appeal inserts to member-controlled columns only.
 revoke insert on public.content_reports from authenticated;
-grant insert (reporter_id, target_type, target_id, reported_member_id, reason, details)
+grant insert (reporter_id, target_type, target_id, reason, details)
 on public.content_reports to authenticated;
 revoke insert on public.report_appeals from authenticated;
 grant insert (report_id, appellant_id, appeal_text)
 on public.report_appeals to authenticated;
+
+
+-- Derive the reported account from the referenced record server-side.
+-- This prevents a reporter from attaching an unrelated member to a report.
+create or replace function public.set_reported_member_from_target()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  target_member uuid;
+  target_message record;
+begin
+  new.reported_member_id := null;
+  if new.target_type = 'member' then
+    select p.id into target_member
+    from public.profiles p
+    where p.username = lower(trim(new.target_id));
+  elsif new.target_type = 'post' then
+    if new.target_id !~ '^[0-9]+$' then raise exception 'Invalid post reference'; end if;
+    select p.user_id into target_member from public.posts p where p.id = new.target_id::bigint;
+  elsif new.target_type = 'comment' then
+    if new.target_id !~ '^[0-9]+$' then raise exception 'Invalid comment reference'; end if;
+    select c.user_id into target_member from public.post_comments c where c.id = new.target_id::bigint;
+  elsif new.target_type = 'opportunity' then
+    if new.target_id !~ '^[0-9]+$' then raise exception 'Invalid opportunity reference'; end if;
+    select o.owner_id into target_member from public.opportunities o where o.id = new.target_id::bigint;
+  elsif new.target_type = 'message' then
+    if new.target_id !~ '^[0-9]+$' then raise exception 'Invalid message reference'; end if;
+    select m.sender_id, m.recipient_id into target_message
+    from public.messages m where m.id = new.target_id::bigint;
+    if target_message is null then raise exception 'Message reference not found'; end if;
+    if auth.uid() = target_message.sender_id then
+      target_member := target_message.recipient_id;
+    elsif auth.uid() = target_message.recipient_id then
+      target_member := target_message.sender_id;
+    else
+      raise exception 'Only message participants may report a message';
+    end if;
+  end if;
+  if target_member is null then raise exception 'Reported target was not found'; end if;
+  if target_member = new.reporter_id then raise exception 'You cannot report your own account or content'; end if;
+  new.reported_member_id := target_member;
+  return new;
+end;
+$$;
+revoke all on function public.set_reported_member_from_target() from public;
+drop trigger if exists content_reports_set_target_member on public.content_reports;
+create trigger content_reports_set_target_member
+before insert on public.content_reports
+for each row execute function public.set_reported_member_from_target();
