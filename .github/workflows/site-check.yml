@@ -1,0 +1,16 @@
+name: MINDLINK site checks
+on:
+  push:
+    branches: [main, mindlink/completion-pass]
+  pull_request:
+    branches: [main]
+jobs:
+  smoke-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check page structure and local references
+        run: node scripts/check-site.mjs
