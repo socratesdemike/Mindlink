@@ -556,3 +556,26 @@ grant select, insert on public.moderation_notices to authenticated;
 revoke insert on public.moderation_notices from authenticated;
 grant insert (report_id, member_id, notice_text) on public.moderation_notices to authenticated;
 grant usage, select on sequence public.moderation_notices_id_seq to authenticated;
+
+
+-- Evaluate appeal eligibility without exposing another member's report row through RLS.
+create or replace function public.can_appeal_report(p_report_id bigint)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.content_reports r
+    where r.id = p_report_id
+      and r.reported_member_id = auth.uid()
+      and r.status in ('actioned','dismissed')
+  );
+$$;
+revoke all on function public.can_appeal_report(bigint) from public;
+grant execute on function public.can_appeal_report(bigint) to authenticated;
+drop policy if exists "Members can appeal reports against themselves" on public.report_appeals;
+create policy "Members can appeal reports against themselves" on public.report_appeals
+for insert to authenticated
+with check (auth.uid() = appellant_id and public.can_appeal_report(report_id));
