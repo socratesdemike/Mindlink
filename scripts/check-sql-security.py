@@ -6,8 +6,8 @@ import re
 import sys
 
 FUNCTION_RE = re.compile(
-    r"\bcreate\s+(?:or\s+replace\s+)?function\s+"
-    r"([a-zA-Z_][\w$]*(?:\.[a-zA-Z_][\w$]*)?)\s*\([\s\S]*?\bas\s+\$\$",
+    r"\\bcreate\\s+(?:or\\s+replace\\s+)?function\\s+"
+    r"([a-zA-Z_][\\w$]*(?:\\.[a-zA-Z_][\\w$]*)?)\\s*\\([\\s\\S]*?\\bas\\s+(\\x24(?:[a-zA-Z_][\\w]*)?\\x24)",
     re.IGNORECASE,
 )
 
@@ -17,27 +17,28 @@ def check_file(path: Path) -> list[str]:
     errors: list[str] = []
     for match in FUNCTION_RE.finditer(sql):
         header = match.group(0)
-        if not re.search(r"\bsecurity\s+definer\b", header, re.IGNORECASE):
+        if not re.search(r"\\bsecurity\\s+definer\\b", header, re.IGNORECASE):
             continue
 
         function_name = match.group(1)
-        if not re.search(r"\bset\s+search_path\s*=\s*''", header, re.IGNORECASE):
+        delimiter = match.group(2)
+        if not re.search(r"\\bset\\s+search_path\\s*=\\s*''", header, re.IGNORECASE):
             errors.append(
                 f"{path}: SECURITY DEFINER function {function_name} must set an empty search_path"
             )
 
-        body_end = sql.find("$$;", match.end())
+        body_end = sql.find(delimiter, match.end())
         if body_end < 0:
             errors.append(
                 f"{path}: could not find the end of SECURITY DEFINER function {function_name}"
             )
             continue
 
-        following_sql = sql[body_end + 3 : body_end + 2000]
+        following_sql = sql[body_end + len(delimiter) : body_end + len(delimiter) + 2000]
         revoke_pattern = (
-            r"\brevoke\s+all\s+on\s+function\s+"
+            r"\\brevoke\\s+all\\s+on\\s+function\\s+"
             + re.escape(function_name)
-            + r"\s*\("
+            + r"\\s*\\("
         )
         if not re.search(revoke_pattern, following_sql, re.IGNORECASE):
             errors.append(
@@ -56,7 +57,7 @@ def main() -> int:
 
     errors = [error for path in paths for error in check_file(path)]
     if errors:
-        print("\n".join(errors), file=sys.stderr)
+        print("\\n".join(errors), file=sys.stderr)
         return 1
 
     print(f"SECURITY DEFINER guardrails passed for {len(paths)} Supabase SQL files.")
