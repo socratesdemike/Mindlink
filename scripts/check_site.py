@@ -140,6 +140,8 @@ def main():
             errors.append("Appeal submission grants must restrict member-controlled columns")
         if "create or replace function public.can_appeal_report" not in sql or "public.can_appeal_report(report_id)" not in sql:
             errors.append("Appeal eligibility must be checked without bypassing member report privacy")
+        if "create or replace function public.can_review_appeal" not in sql or "public.can_review_appeal(id)" not in sql:
+            errors.append("Appeals must require an independent moderator review")
         if "create or replace function public.set_reported_member_from_target" not in sql or "content_reports_set_target_member" not in sql:
             errors.append("Reported member identity must be derived from the referenced record")
         if "revoke insert on public.moderation_notices from authenticated" not in sql:
