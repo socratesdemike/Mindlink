@@ -40,10 +40,10 @@
 <script>
 const db=window.supabase?.createClient?.("https://llblhfaohbwymyxqyazm.supabase.co","sb_publishable_AUKoHYQ3bRVszQFk5bprag_bv9Jva_w");
 const el=id=>document.getElementById(id);let user=null;
-async function read(table,columns,filter){
+async function read(table,columns,filter,orderBy="id"){
  const rows=[];let offset=0;
  while(true){
-  let query=filter(db.from(table).select(columns));
+  let query=filter(db.from(table).select(columns)).order(orderBy,{ascending:true});
   const {data,error}=await query.range(offset,offset+999);
   if(error)throw new Error(table+": "+error.message);
   const page=data||[];rows.push(...page);
@@ -66,7 +66,7 @@ el("export-data").addEventListener("click",async()=>{
   const filters=[
    ["profile","profiles","id,full_name,username,bio,avatar_url,created_at,updated_at",q=>q.eq("id",id)],
    ["posts","posts","id,user_id,content,created_at",q=>q.eq("user_id",id)],
-   ["likes","post_likes","post_id,user_id,created_at",q=>q.eq("user_id",id)],
+   ["likes","post_likes","post_id,user_id,created_at",q=>q.eq("user_id",id),"post_id"],
    ["comments","post_comments","id,post_id,user_id,content,created_at",q=>q.eq("user_id",id)],
    ["connections","connection_requests","id,requester_id,recipient_id,status,created_at,updated_at",q=>q.or("requester_id.eq."+id+",recipient_id.eq."+id)],
    ["messages","messages","id,sender_id,recipient_id,content,created_at,read_at",q=>q.or("sender_id.eq."+id+",recipient_id.eq."+id)],
@@ -77,7 +77,7 @@ el("export-data").addEventListener("click",async()=>{
    ["moderation_notices","moderation_notices","id,report_id,member_id,notice_text,created_at",q=>q.eq("member_id",id)],
    ["deletion_requests","account_deletion_requests","id,user_id,reason,status,created_at,reviewed_at",q=>q.eq("user_id",id)]
   ];
-  const entries=await Promise.all(filters.map(async ([key,table,columns,filter])=>[key,await read(table,columns,filter)]));
+  const entries=await Promise.all(filters.map(async ([key,table,columns,filter,orderBy])=>[key,await read(table,columns,filter,orderBy)]));
   const payload={service:"MINDLINK",exported_at:new Date().toISOString(),account_id:id,data:Object.fromEntries(entries)};
   const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json"});
   const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="mindlink-data-export-"+new Date().toISOString().slice(0,10)+".json";document.body.append(a);a.click();a.remove();URL.revokeObjectURL(url);
