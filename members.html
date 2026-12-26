@@ -34,16 +34,25 @@ function render(){
 }
 async function refresh(){
  const sequence=++loadSequence;
- const q=search.value.trim().replace(/[,%()]/g," ").replace(/\\s+/g," ").trim().slice(0,60);
+ const q=search.value.trim().replace(/[^\\p{L}\\p{N}_ -]/gu," ").replace(/\\s+/g," ").trim().slice(0,60);
  let peopleQuery=db.from("profiles").select("id,full_name,username,bio",{count:"exact"}).neq("id",me.id).order("full_name",{ascending:true}).order("id",{ascending:true}).range(page*PAGE_SIZE,page*PAGE_SIZE+PAGE_SIZE-1);
  if(q){const term="%"+q+"%";peopleQuery=peopleQuery.or("full_name.ilike."+term+",username.ilike."+term+",bio.ilike."+term);}
- const [{data:people,error:pe,count},{data:req,error:re}]=await Promise.all([
-  peopleQuery,
-  db.from("connection_requests").select("id,requester_id,recipient_id,status").or("requester_id.eq."+me.id+",recipient_id.eq."+me.id)
- ]);
+ const {data:people,error:pe,count}=await peopleQuery;
  if(sequence!==loadSequence)return;
- if(pe||re){statusNode.textContent="Could not load members: "+(pe||re).message;return;}
- profiles=people||[];requests=req||[];total=count||0;render();
+ if(pe){statusNode.textContent="Could not load members: "+pe.message;return;}
+ profiles=people||[];total=count||0;
+ if(page*PAGE_SIZE>=total&&page>0){page=Math.max(0,Math.ceil(total/PAGE_SIZE)-1);return refresh();}
+ if(profiles.length){
+  const ids=profiles.map(p=>p.id);
+  const [{data:outgoing,error:oe},{data:incoming,error:ie}]=await Promise.all([
+   db.from("connection_requests").select("id,requester_id,recipient_id,status").eq("requester_id",me.id).in("recipient_id",ids),
+   db.from("connection_requests").select("id,requester_id,recipient_id,status").eq("recipient_id",me.id).in("requester_id",ids)
+  ]);
+  if(sequence!==loadSequence)return;
+  if(oe||ie){statusNode.textContent="Could not load connection states: "+(oe||ie).message;return;}
+  requests=[...(outgoing||[]),...(incoming||[])];
+ }else requests=[];
+ render();
 }
 list.addEventListener("click",async e=>{
  const b=e.target.closest("button");if(!b)return;b.disabled=true;let result;
