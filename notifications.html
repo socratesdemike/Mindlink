@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="description" content="Your MINDLINK connection, message and community activity notifications.">
+<title>MINDLINK | Notifications</title>
+<link rel="icon" type="image/svg+xml" href="assets/mindlink-icon.svg">
+<link rel="stylesheet" href="styles.css">
+<style>
+.notifications-wrap{max-width:850px;margin:28px auto;padding:0 16px;text-align:left}
+.notifications-top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.notification{border:1px solid #e2e6ec;border-radius:12px;padding:16px;margin:12px 0;background:#fff}
+.notification.unread{border-color:#9bb4f5;background:#f7f9ff}
+.notification p{margin:5px 0 10px}.muted{opacity:.72;font-size:.9rem}
+.notification-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.notification-actions a,.notification-actions button{font:inherit}
+.notification-actions button{border:0;border-radius:18px;padding:8px 13px;background:#e9edf6;color:#14213d;cursor:pointer}
+#mark-all{margin:12px 0}
+</style>
+</head>
+<body>
+<main class="notifications-wrap">
+<div class="notifications-top">
+<a class="brand-logo" href="index.html" aria-label="MINDLINK home"><img src="assets/mindlink-logo.svg" alt="MINDLINK"></a>
+<a href="dashboard.html">My profile</a>
+</div>
+<h1>Your notifications</h1>
+<p class="muted">Updates about your connections, messages and community activity.</p>
+<p id="notification-status" role="status" aria-live="polite">Checking your account…</p>
+<button id="mark-all" class="button" type="button" hidden>Mark all as read</button>
+<section id="notification-list" aria-label="Recent notifications"></section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const db=window.supabase?.createClient?.("https://llblhfaohbwymyxqyazm.supabase.co","sb_publishable_AUKoHYQ3bRVszQFk5bprag_bv9Jva_w");
+const el=id=>document.getElementById(id);
+let user=null,notifications=[];
+const descriptions={
+ connection_request:"sent you a connection request.",
+ connection_accepted:"accepted your connection request.",
+ new_message:"sent you a private message.",
+ post_comment:"commented on your post.",
+ post_like:"liked your post."
+};
+const destinations={connection_request:"members.html",connection_accepted:"members.html",new_message:"messages.html",post_comment:"feed.html",post_like:"feed.html"};
+function setStatus(message){el("notification-status").textContent=message;}
+function render(){
+ const root=el("notification-list");root.replaceChildren();
+ const unread=notifications.filter(item=>!item.read_at).length;
+ setStatus(notifications.length?unread+" unread · "+notifications.length+" recent notification(s).":"You have no notifications yet.");
+ el("mark-all").hidden=unread===0;
+ for(const item of notifications){
+  const actor=item.actor||"A MINDLINK member";
+  const card=document.createElement("article");card.className="notification"+(item.read_at?"":" unread");
+  const message=document.createElement("p");message.textContent=actor+" "+(descriptions[item.notification_type]||"interacted with you.");
+  const meta=document.createElement("p");meta.className="muted";meta.textContent=new Date(item.created_at).toLocaleString()+(item.read_at?" · Read":" · Unread");
+  const actions=document.createElement("div");actions.className="notification-actions";
+  const link=document.createElement("a");link.href=destinations[item.notification_type]||"dashboard.html";link.textContent="Open";actions.append(link);
+  if(!item.read_at){const button=document.createElement("button");button.type="button";button.textContent="Mark as read";button.addEventListener("click",()=>markRead(item,button));actions.append(button);}
+  card.append(message,meta,actions);root.append(card);
+ }
+}
+async function load(){
+ setStatus("Loading your notifications…");
+ const {data,error}=await db.from("notifications").select("id,actor_id,notification_type,entity_id,created_at,read_at").order("created_at",{ascending:false}).order("id",{ascending:false}).limit(50);
+ if(error){setStatus("Notifications are not available yet. Apply the in-app notifications migration and try again.");return;}
+ notifications=data||[];
+ const ids=[...new Set(notifications.map(item=>item.actor_id))];
+ if(ids.length){
+  const {data:profiles,error:profileError}=await db.from("profiles").select("id,full_name,username").in("id",ids);
+  if(!profileError){
+   const names=new Map((profiles||[]).map(profile=>[profile.id,profile.full_name|| (profile.username?"@"+profile.username:"A MINDLINK member")]));
+   notifications=notifications.map(item=>({...item,actor:names.get(item.actor_id)||"A MINDLINK member"}));
+  }
+ }
+ render();
+}
+async function markRead(item,button){
+ button.disabled=true;
+ try{
+  const {error}=await db.from("notifications").update({read_at:new Date().toISOString()}).eq("id",item.id).eq("user_id",user.id);
+  if(error)throw error;
+  item.read_at=new Date().toISOString();render();
+ }catch(error){setStatus("Could not update this notification. Check your connection and try again.");button.disabled=false;}
+}
+el("mark-all").addEventListener("click",async()=>{
+ const button=el("mark-all");button.disabled=true;
+ try{
+  const {error}=await db.from("notifications").update({read_at:new Date().toISOString()}).eq("user_id",user.id).is("read_at",null);
+  if(error)throw error;
+  const now=new Date().toISOString();notifications=notifications.map(item=>({...item,read_at:item.read_at||now}));render();
+ }catch(error){setStatus("Could not mark notifications as read. Try again.");button.disabled=false;}
+});
+(async()=>{
+ if(!db){setStatus("The MINDLINK service is unavailable. Check your connection and reload.");return;}
+ try{
+  const {data,error}=await db.auth.getSession();if(error)throw error;
+  if(!data.session){location.href="auth.html";return;}
+  user=data.session.user;await load();
+ }catch(error){setStatus("MINDLINK could not verify your session. Check your connection and reload.");}
+})();
+</script>
+</body>
+</html>

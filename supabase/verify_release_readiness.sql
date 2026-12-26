@@ -85,6 +85,46 @@ with checks as (
 
   union all
   select
+    'Notifications: table and RLS are enabled',
+    (
+      exists (
+        select 1 from pg_class c
+        join pg_namespace n on n.oid = c.relnamespace
+        where n.nspname = 'public'
+          and c.relname = 'notifications'
+          and c.relrowsecurity
+      )
+      and exists (
+        select 1 from pg_policies
+        where schemaname = 'public'
+          and tablename = 'notifications'
+          and policyname = 'Members can read their notifications'
+      )
+    ),
+    'The notifications table must exist with RLS and its member-scoped read policy.'
+
+  union all
+  select
+    'Notifications: all five event triggers exist',
+    (
+      select count(*) = 5
+      from pg_trigger t
+      join pg_class c on c.oid = t.tgrelid
+      join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public'
+        and not t.tgisinternal
+        and t.tgname in (
+          'mindlink_notify_connection_insert',
+          'mindlink_notify_connection_update',
+          'mindlink_notify_new_message',
+          'mindlink_notify_post_like',
+          'mindlink_notify_post_comment'
+        )
+    ),
+    'Triggers must be attached to connection requests, messages, likes and comments.'
+
+  union all
+  select
     'Privacy: all three private-note tables exist',
     (
       to_regclass('public.moderation_report_private_notes') is not null
