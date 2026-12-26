@@ -69,6 +69,20 @@ def main():
             errors.append(f"{source.relative_to(ROOT)}: possible privileged secret reference; inspect before release")
 
 
+    # Authentication page/script contract: keep the live form wiring intact.
+    auth_html = (ROOT / "auth.html").read_text(encoding="utf-8") if (ROOT / "auth.html").is_file() else ""
+    auth_js = (ROOT / "auth.js").read_text(encoding="utf-8") if (ROOT / "auth.js").is_file() else ""
+    for form_id in ("signup-form", "login-form", "reset-form", "new-password-form"):
+        if f'id="{form_id}"' not in auth_html:
+            errors.append(f"Authentication page is missing form: {form_id}")
+    for field_id in ("name", "email", "password", "login-email", "login-password", "reset-email", "new-password"):
+        if f'id="{field_id}"' not in auth_html:
+            errors.append(f"Authentication page is missing field: {field_id}")
+    if "window.supabase?.createClient" not in auth_js:
+        errors.append("Authentication script must handle an unavailable Supabase SDK")
+    if "data?.session" not in auth_js:
+        errors.append("Signup must handle projects where email confirmation is disabled")
+
     # Static database guardrails: the live Supabase project still needs a separate
     # authorised migration and two-account integration test.
     sql_path = ROOT / "supabase" / "setup.sql"
